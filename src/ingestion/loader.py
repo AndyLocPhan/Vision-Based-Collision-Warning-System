@@ -67,7 +67,8 @@ class StereoFrameLoader:
         dropped_right = len(right_items) - len(self.synchronized_pairs)
 
         print(
-            f"[INFO] Stereo stream initialized: {len(self.synchronized_pairs)} synchronized pairs formed. "
+            f"[INFO] Stereo stream initialized: "
+            f"{len(self.synchronized_pairs)} synchronized pairs formed. "
             f"(Dropped/Unmatched: Left={dropped_left}, Right={dropped_right})"
         )
 
@@ -145,7 +146,8 @@ class StereoFrameLoader:
                 start_t = companion_timestamps[0]
                 print(
                     f"[WARN] No timestamps found for {channel_name} channel. "
-                    f"Synthesizing {target_count} frames using companion empirical dt ({empirical_dt:.4f}s)."
+                    f"Synthesizing {target_count} frames using companion empirical dt "
+                    f"({empirical_dt:.4f}s)."
                 )
                 return [start_t + i * empirical_dt for i in range(target_count)]
 

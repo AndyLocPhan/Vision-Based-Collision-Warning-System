@@ -67,7 +67,10 @@ def main() -> None:
 
     if not left_path.exists() or not right_path.exists():
         print(
-            f"[ERROR] Directory not found.\n  Left: {left_path.resolve()}\n  Right: {right_path.resolve()}")
+            f"[ERROR] Directory not found.\n"
+            f"  Left: {left_path.resolve()}\n"
+            f"  Right: {right_path.resolve()}"
+        )
         return
 
     try:
