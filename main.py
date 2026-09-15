@@ -1,66 +1,81 @@
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import cv2
 import numpy as np
 
 from src.ingestion.loader import StereoFrameLoader
+from src.ingestion.preprocessor import StereoFramePreprocessor
 
 
-def format_timestamp(ts: float) -> str:
-    """
-    Converts epoch seconds to KITTI date-time string (YYYY-MM-DD HH:MM:SS.mmm).
-    Falls back to relative elapsed seconds if timestamps are synthetic.
-    """
-    if ts > 1e7:
-        dt = datetime.fromtimestamp(ts)
-        # Millisecond precision
-        return dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-    return f"+{ts:0.3f}s"
+def draw_epipolar_lines(
+    image: np.ndarray, line_interval: int = 24, color: tuple = (0, 255, 0)
+) -> np.ndarray:
+    """Draws horizontal scanlines across an image."""
+    annotated = image.copy()
+    h, w = annotated.shape[:2]
+    for y in range(0, h, line_interval):
+        cv2.line(annotated, (0, y), (w, y), color, 1)
+    return annotated
 
 
-def parse_arguments() -> argparse.Namespace:
+def render_stereo_display(
+    left_img: np.ndarray,
+    right_img: np.ndarray,
+    frame_id: int,
+    timestamp: float,
+    show_epipolar: bool,
+) -> np.ndarray:
+    """Stacks stereo feeds horizontally with diagnostic HUD and epipolar guides."""
+    display_left = left_img.copy()
+    display_right = right_img.copy()
+
+    if show_epipolar:
+        display_left = draw_epipolar_lines(display_left, line_interval=24)
+        display_right = draw_epipolar_lines(display_right, line_interval=24)
+
+    combined = np.hstack((display_left, display_right))
+    combined_h, combined_w = combined.shape[:2]
+    half_w = combined_w // 2
+
+    cv2.line(combined, (half_w, 0), (half_w, combined_h), (50, 50, 50), 2)
+
+    dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    time_str = dt.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+
+    status_color = (0, 255, 0) if show_epipolar else (200, 200, 200)
+    lines_status = "ON [yL == yR]" if show_epipolar else "OFF"
+    hud_text = (
+        f"Frame: {frame_id:04d} | Time: {time_str} | "
+        f"Shape: {left_img.shape[1]}x{left_img.shape[0]} | Epipolar Grid (E): {lines_status}"
+    )
+
+    cv2.rectangle(combined, (0, 0), (combined_w, 30), (20, 20, 20), -1)
+    cv2.putText(
+        combined,
+        hud_text,
+        (12, 20),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.42,
+        status_color,
+        1,
+        cv2.LINE_AA,
+    )
+    return combined
+
+
+def main():
     parser = argparse.ArgumentParser(
-        description="VFCWS - Stereo Frame Loader Verification")
-    parser.add_argument(
-        "--left",
-        type=str,
-        default="data/sample_01/image_02",
-        help="Path to left camera folder (e.g., image_02 or image_02/data)",
-    )
-    parser.add_argument(
-        "--right",
-        type=str,
-        default="data/sample_01/image_03",
-        help="Path to right camera folder (e.g., image_03 or image_03/data)",
-    )
-    parser.add_argument(
-        "--fps",
-        type=float,
-        default=10.0,
-        help="Target playback frame rate (default: 10.0)",
-    )
-    parser.add_argument(
-        "--tolerance",
-        type=float,
-        default=0.030,
-        help="Temporal synchronization window in seconds (default: 0.030s)",
-    )
-    parser.add_argument(
-        "--scale",
-        type=float,
-        default=0.6,
-        help="Display scale factor for composite video display (default: 0.6)",
-    )
-    return parser.parse_args()
-
-
-def main() -> None:
-    args = parse_arguments()
-
-    print("[INFO] Starting StereoFrameLoader verification...")
-    print(f"[INFO] Left Source  : {args.left}")
-    print(f"[INFO] Right Source : {args.right}")
+        description="VFCWS Ingestion & Preprocessing Visualizer")
+    parser.add_argument("--left", type=str, required=True,
+                        help="Path to left camera directory")
+    parser.add_argument("--right", type=str, required=True,
+                        help="Path to right camera directory")
+    parser.add_argument("--calib", type=str, default=None,
+                        help="Path to calib_cam_to_cam.txt")
+    parser.add_argument("--fps", type=float, default=10.0,
+                        help="Camera nominal playback FPS")
+    args = parser.parse_args()
 
     left_path = Path(args.left)
     right_path = Path(args.right)
@@ -73,96 +88,49 @@ def main() -> None:
         )
         return
 
-    try:
-        loader = StereoFrameLoader(
-            left_source=str(left_path),
-            right_source=str(right_path),
-            fps=args.fps,
-            sync_tolerance_sec=args.tolerance,
-        )
-    except Exception as exc:
-        print(f"[ERROR] Failed to initialize loader: {exc}")
-        return
+    loader = StereoFrameLoader(str(left_path), str(right_path), fps=args.fps)
+    preprocessor = StereoFramePreprocessor(calib_file_path=args.calib)
 
-    total_pairs = len(loader)
-    if total_pairs == 0:
-        print("[WARN] Zero valid stereo pairs matched. Check paths and timestamps.")
-        return
+    show_epipolar = True
+    delay_ms = int(1000.0 / args.fps)
 
-    window_name = "VFCWS Ingestion Test - Left (Cam 02) | Right (Cam 03)"
-    cv2.namedWindow(window_name, cv2.WINDOW_AUTOSIZE)
-    frame_delay_ms = max(1, int(1000.0 / args.fps))
+    print("\n--- Playback Controls ---")
+    print("  [Space] : Pause / Resume")
+    print("  [E]     : Toggle horizontal epipolar alignment lines")
+    print("  [Q/ESC] : Exit")
+    print("-------------------------\n")
 
-    print(
-        f"[INFO] Playback started ({total_pairs} pairs). Press 'q' to quit, SPACE to pause.")
+    paused = False
+    current_processed = None
 
     while True:
-        frame_pair = loader.get_next_frame()
-        if frame_pair is None:
-            print("[INFO] End of stream reached.")
-            break
+        if not paused:
+            raw_pair = loader.get_next_frame()
+            if raw_pair is None:
+                print("[INFO] Stream exhausted.")
+                break
+            current_processed = preprocessor.process_pair(raw_pair)
 
-        left_img = frame_pair.left_frame
-        right_img = frame_pair.right_frame
-
-        if left_img.shape != right_img.shape:
-            right_img = cv2.resize(
-                right_img, (left_img.shape[1], left_img.shape[0]))
-
-        stereo_composite = np.hstack((left_img, right_img))
-
-        if args.scale != 1.0:
-            display_img = cv2.resize(
-                stereo_composite,
-                (0, 0),
-                fx=args.scale,
-                fy=args.scale,
-                interpolation=cv2.INTER_LINEAR,
+        if current_processed is not None:
+            view = render_stereo_display(
+                current_processed.left_frame,
+                current_processed.right_frame,
+                current_processed.frame_id,
+                current_processed.timestamp,
+                show_epipolar=show_epipolar,
             )
-        else:
-            display_img = stereo_composite.copy()
+            cv2.imshow(
+                "VFCWS - Stereo Rectification & YOLO Input Display", view)
 
-        h, w, _ = display_img.shape
-        mid_x = w // 2
-
-        # HUD Dividers & Camera Labels
-        cv2.line(display_img, (mid_x, 0), (mid_x, h), (0, 255, 255), 1)
-        cv2.putText(
-            display_img, "LEFT (Cam 02)", (15, 30),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2
-        )
-        cv2.putText(
-            display_img, "RIGHT (Cam 03)", (mid_x + 15, 30),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2
-        )
-
-        # Bottom Metadata HUD with KITTI-formatted Timestamp
-        formatted_time = format_timestamp(frame_pair.timestamp)
-        status_text = (
-            f"Frame: {frame_pair.frame_id + 1}/{total_pairs} | "
-            f"Timestamp: {formatted_time} | "
-            f"Resolution: {left_img.shape[1]}x{left_img.shape[0]}"
-        )
-
-        # Semi-transparent dark background bar for readable text overlay
-        cv2.rectangle(display_img, (0, h - 35), (w, h), (0, 0, 0), -1)
-        cv2.putText(
-            display_img, status_text, (15, h - 12),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 1, cv2.LINE_AA
-        )
-
-        cv2.imshow(window_name, display_img)
-
-        key = cv2.waitKey(frame_delay_ms) & 0xFF
+        key = cv2.waitKey(delay_ms if not paused else 30) & 0xFF
         if key in (ord("q"), 27):
-            print("[INFO] Playback aborted by user.")
             break
         elif key == ord(" "):
-            print("[INFO] Paused. Press any key to resume...")
-            cv2.waitKey(0)
+            paused = not paused
+        elif key in (ord("e"), ord("E")):
+            show_epipolar = not show_epipolar
 
     cv2.destroyAllWindows()
-    print("[INFO] Viewer closed.")
 
 
 if __name__ == "__main__":
