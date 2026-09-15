@@ -177,11 +177,10 @@ class StereoFrameLoader:
         valid_deltas = []
         for ts_list in (raw_timestamps, companion_timestamps):
             if ts_list and len(ts_list) > 1:
-                valid_deltas.extend([
-                    ts_list[i + 1] - ts_list[i]
-                    for i in range(len(ts_list) - 1)
-                    if 0.5 * self.frame_interval <= (ts_list[i + 1] - ts_list[i]) <= 1.5 * self.frame_interval
-                ])
+                for i in range(len(ts_list) - 1):
+                    dt_step = ts_list[i + 1] - ts_list[i]
+                    if 0.5 * self.frame_interval <= dt_step <= 1.5 * self.frame_interval:
+                        valid_deltas.append(dt_step)
 
         empirical_dt = (
             sum(valid_deltas) / len(valid_deltas)

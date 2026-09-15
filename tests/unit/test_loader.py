@@ -207,8 +207,9 @@ def test_ut_load_07_internal_gap_interpolation(tmp_path: Path):
     p1 = loader.get_next_frame()
     p2 = loader.get_next_frame()
 
+    assert p2 is not None
     assert pytest.approx(p1.timestamp - p0.timestamp, abs=1e-4) == 0.100
-    # assert pytest.approx(p2.timestamp - p1.timestamp, abs=1e-4) == 0.100
+    assert pytest.approx(p2.timestamp - p1.timestamp, abs=1e-4) == 0.100
 
 
 def test_ut_load_08_trailing_timestamp_extrapolation(tmp_path: Path):
@@ -234,7 +235,7 @@ def test_ut_load_08_trailing_timestamp_extrapolation(tmp_path: Path):
     loader = StereoFrameLoader(str(left_dir), str(right_dir), fps=10.0)
     assert len(loader) == 3
 
-    p0 = loader.get_next_frame()
+    loader.get_next_frame()
     p1 = loader.get_next_frame()
     p2 = loader.get_next_frame()
 
