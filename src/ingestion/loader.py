@@ -170,36 +170,56 @@ class StereoFrameLoader:
             )
             return raw_timestamps[:target_count]
 
-        # Case D: Missing individual timestamps (internal drop or premature cutoff)
+        # Case D: Missing individual timestamps
         missing_count = target_count - len(raw_timestamps)
 
-        # Calculate empirical delta from the existing timestamps in this channel
-        if len(raw_timestamps) > 1:
-            empirical_dt = (
-                raw_timestamps[-1] - raw_timestamps[0]) / (len(raw_timestamps) - 1)
-        elif companion_timestamps and len(companion_timestamps) > 1:
-            empirical_dt = (companion_timestamps[-1] - companion_timestamps[0]) / (
-                len(companion_timestamps) - 1
-            )
-        else:
-            empirical_dt = self.frame_interval
+        # Collect uncorrupted step deltas across both channels to establish true empirical dt
+        valid_deltas = []
+        for ts_list in (raw_timestamps, companion_timestamps):
+            if ts_list and len(ts_list) > 1:
+                for i in range(len(ts_list) - 1):
+                    dt_step = ts_list[i + 1] - ts_list[i]
+                    if 0.5 * self.frame_interval <= dt_step <= 1.5 * self.frame_interval:
+                        valid_deltas.append(dt_step)
+
+        empirical_dt = (
+            sum(valid_deltas) / len(valid_deltas)
+            if valid_deltas
+            else self.frame_interval
+        )
 
         print(
             f"[WARN] {channel_name} missing {missing_count} timestamp(s). "
-            f"Imputing with empirical step of {empirical_dt:.4f}s."
+            f"Imputing with cross-referencing and empirical step ({empirical_dt:.4f}s)."
         )
 
         repaired = [raw_timestamps[0]]
         raw_idx = 1
 
-        # Interpolate internal gaps
+        # Interpolate internal gaps with companion cross-check
         while raw_idx < len(raw_timestamps) and missing_count > 0:
             next_t = raw_timestamps[raw_idx]
-            dt = next_t - repaired[-1]
+            gap = next_t - repaired[-1]
 
-            if dt >= 1.5 * empirical_dt:
-                repaired.append(repaired[-1] + empirical_dt)
-                missing_count -= 1
+            if gap >= 1.5 * empirical_dt:
+                missing_steps = int(round(gap / empirical_dt)) - 1
+                for _ in range(max(1, missing_steps)):
+                    expected_t = repaired[-1] + empirical_dt
+
+                    # Cross-check if companion channel has a valid timestamp near this time
+                    companion_match = None
+                    if companion_timestamps:
+                        for c_t in companion_timestamps:
+                            if abs(c_t - expected_t) <= self.sync_tolerance:
+                                companion_match = c_t
+                                break
+
+                    # Use physical hardware companion timestamp if available; otherwise interpolate
+                    repaired.append(
+                        companion_match if companion_match is not None else expected_t)
+                    missing_count -= 1
+                    if missing_count == 0:
+                        break
             else:
                 repaired.append(next_t)
                 raw_idx += 1
