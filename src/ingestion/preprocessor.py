@@ -16,6 +16,9 @@ class StereoFramePreprocessor:
     TARGET_SIZE: Tuple[int, int] = (640, 192)  # (Width, Height)
 
     def __init__(self, calib_file_path: Optional[str] = None):
+        if not calib_file_path:
+            raise ValueError(
+                "calib_file_path must be provided and cannot be empty.")
         self.left_maps: Optional[Tuple[np.ndarray, np.ndarray]] = None
         self.right_maps: Optional[Tuple[np.ndarray, np.ndarray]] = None
 
