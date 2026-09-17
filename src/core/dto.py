@@ -2,14 +2,59 @@
 
 from dataclasses import dataclass
 import numpy as np
-
-# StereoFramePair class: output of StereoLoader module
+from typing import Tuple
 
 
 @dataclass(frozen=True)
 class StereoFramePair:
+    """ StereoFramePair class: output of StereoLoader module """
     frame_id: int
     timestamp: float
     left_frame: np.ndarray
     right_frame: np.ndarray
     is_valid: bool = True
+
+
+@dataclass(frozen=True)
+class BoundingBox2D:
+    """
+    Attributes:
+        class_id: Numerical class identifier (0: Car, 1: Van, 2: Truck)
+        class_name: class name
+        confidence: Prediction confidence score in range [0.0, 1.0]
+        box: Bounding box pixel coordinates (x1, y1, x2, y2)
+    """
+
+    class_id: int
+    class_name: str
+    confidence: float
+    box: Tuple[int, int, int, int]
+
+    @property
+    def x1(self) -> int:
+        return self.box[0]
+
+    @property
+    def y1(self) -> int:
+        return self.box[1]
+
+    @property
+    def x2(self) -> int:
+        return self.box[2]
+
+    @property
+    def y2(self) -> int:
+        return self.box[3]
+
+    @property
+    def width(self) -> int:
+        return max(0, self.box[2] - self.box[0])
+
+    @property
+    def height(self) -> int:
+        return max(0, self.box[3] - self.box[1])
+
+    @property
+    def center(self) -> Tuple[float, float]:
+        """Calculates (x_center, y_center) coordinate in pixel space."""
+        return (self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0
