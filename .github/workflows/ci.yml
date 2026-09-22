@@ -36,8 +36,12 @@ jobs:
 
       - name: Run unit tests with pytest
         run: |
-          python -m pytest tests/unit/ -v --maxfail=1
+          python -m pytest tests/unit/ -v --cov=src --cov-report=term-missing --cov-report=xml
 
-      - name: Run Integration Tests with Coverage
+      - name: Run Integration Tests
         run: |
-          python -m pytest tests/integration/ -v --cov=src --cov-report=term-missing --cov-report=xml
+          python -m pytest tests/integration/ -v --maxfail=1
+
+      - name: Run Acceptance Tests
+        run: |
+          python -m pytest tests/acceptance/ -v --maxfail=1
