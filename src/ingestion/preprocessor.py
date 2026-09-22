@@ -108,6 +108,12 @@ class StereoFramePreprocessor:
 
     def process_pair(self, pair: StereoFramePair) -> StereoFramePair:
         """Executes rectification and resizing."""
+
+        if not isinstance(pair, StereoFramePair):
+            raise TypeError(
+                f"Expected StereoFramePair instance, got {type(pair).__name__}"
+            )
+
         rect_l, rect_r = self.rectify(pair.left_frame, pair.right_frame)
         final_l, final_r = self.resize(rect_l, rect_r)
 
