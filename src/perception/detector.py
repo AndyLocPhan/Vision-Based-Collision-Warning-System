@@ -65,6 +65,16 @@ class YOLOVehicleDetector(IVehicleDetector):
         Returns:
             List of BoundingBox2D objects with detected vehicle coordinates.
         """
+        # Defensive input dimension and type validation
+        if not isinstance(frame, np.ndarray):
+            raise TypeError(
+                f"Input frame must be a numpy ndarray, got {type(frame).__name__}"
+            )
+        if frame.ndim != 3 or frame.shape[:2] != (192, 640):
+            raise ValueError(
+                f"Input frame dimension mismatch: expected shape (192, 640, 3), got {frame.shape}"
+            )
+
         results = self.model.predict(
             source=frame,
             conf=self.conf_threshold,
