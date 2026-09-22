@@ -53,11 +53,13 @@ def kitti_pipeline_env(tmp_path: Path):
         "K_02: 7.215377e+02 0.0 6.095593e+02 0.0 7.215377e+02 1.728540e+02 0.0 0.0 1.0\n"
         "D_02: 0.0 0.0 0.0 0.0 0.0\n"
         "R_rect_02: 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0\n"
-        "P_rect_02: 7.215377e+02 0.0 6.095593e+02 0.0 0.0 7.215377e+02 1.728540e+02 0.0 0.0 0.0 1.0 0.0\n"
+        "P_rect_02: 7.215377e+02 0.0 6.095593e+02 0.0 0.0 "
+        "7.215377e+02 1.728540e+02 0.0 0.0 0.0 1.0 0.0\n"
         "K_03: 7.215377e+02 0.0 6.095593e+02 0.0 7.215377e+02 1.728540e+02 0.0 0.0 1.0\n"
         "D_03: 0.0 0.0 0.0 0.0 0.0\n"
         "R_rect_03: 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0\n"
-        "P_rect_03: 7.215377e+02 0.0 6.095593e+02 -3.875720e+02 0.0 7.215377e+02 1.728540e+02 0.0 0.0 0.0 1.0 0.0\n"
+        "P_rect_03: 7.215377e+02 0.0 6.095593e+02 -3.875720e+02 0.0 "
+        "7.215377e+02 1.728540e+02 0.0 0.0 0.0 1.0 0.0\n"
     )
     calib_file.write_text(calib_content)
 
@@ -82,14 +84,17 @@ def create_mock_box(cls_id: int, conf: float, coords: list[float]) -> MagicMock:
 # ==============================================================================
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_01_nominal_pipeline_handoff(mock_yolo_cls, kitti_pipeline_env, dummy_weights):
+def test_it_pipe_01_nominal_pipeline_handoff(
+    mock_yolo_cls, kitti_pipeline_env, dummy_weights
+):
     """IT-PIPE-01: End-to-end stereo frame to detection handoff."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
 
     mock_result = MagicMock()
-    mock_result.boxes = [create_mock_box(cls_id=0, conf=0.92, coords=[
-                                         40.0, 30.0, 150.0, 110.0])]
+    mock_result.boxes = [
+        create_mock_box(cls_id=0, conf=0.92, coords=[40.0, 30.0, 150.0, 110.0])
+    ]
     mock_model.predict.return_value = [mock_result]
 
     loader = StereoFrameLoader(
@@ -97,7 +102,8 @@ def test_it_pipe_01_nominal_pipeline_handoff(mock_yolo_cls, kitti_pipeline_env, 
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
     detector = YOLOVehicleDetector(weights_path=dummy_weights, device="cpu")
 
     raw_frame = loader.get_next_frame()
@@ -122,7 +128,8 @@ def test_it_pipe_02_preprocessor_dimensional_contract(kitti_pipeline_env):
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
 
     raw_frame = loader.get_next_frame()
     processed = preprocessor.process_pair(raw_frame)
@@ -141,7 +148,8 @@ def test_it_pipe_03_stereo_pair_geometric_consistency(kitti_pipeline_env):
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
 
     raw_frame = loader.get_next_frame()
     processed = preprocessor.process_pair(raw_frame)
@@ -151,7 +159,9 @@ def test_it_pipe_03_stereo_pair_geometric_consistency(kitti_pipeline_env):
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_04_detection_bounds_within_canvas(mock_yolo_cls, kitti_pipeline_env, dummy_weights):
+def test_it_pipe_04_detection_bounds_within_canvas(
+    mock_yolo_cls, kitti_pipeline_env, dummy_weights
+):
     """IT-PIPE-04: Detection coordinate scaling within preprocessed space."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
@@ -169,7 +179,8 @@ def test_it_pipe_04_detection_bounds_within_canvas(mock_yolo_cls, kitti_pipeline
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
     detector = YOLOVehicleDetector(weights_path=dummy_weights, device="cpu")
 
     raw_frame = loader.get_next_frame()
@@ -184,7 +195,8 @@ def test_it_pipe_04_detection_bounds_within_canvas(mock_yolo_cls, kitti_pipeline
 def test_it_pipe_05_calibration_initialization_and_maps(kitti_pipeline_env):
     """IT-PIPE-05: Preprocessor correctly parses calibration and creates rectification maps."""
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
 
     assert preprocessor.left_maps is not None
     assert preprocessor.right_maps is not None
@@ -202,8 +214,10 @@ def test_it_pipe_06_missing_source_channel_raises_error(tmp_path):
     non_existent_right = tmp_path / "non_existent_image_03"
 
     with pytest.raises(NotADirectoryError):
-        StereoFrameLoader(left_source=str(left_dir),
-                          right_source=str(non_existent_right))
+        StereoFrameLoader(
+            left_source=str(left_dir),
+            right_source=str(non_existent_right),
+        )
 
 
 def test_it_pipe_07_corrupted_image_file_handling(tmp_path):
@@ -217,22 +231,27 @@ def test_it_pipe_07_corrupted_image_file_handling(tmp_path):
     (corrupt_left / "000000.png").touch()
     (corrupt_right / "000000.png").touch()
 
-    loader = StereoFrameLoader(left_source=str(
-        corrupt_left), right_source=str(corrupt_right))
+    loader = StereoFrameLoader(
+        left_source=str(corrupt_left),
+        right_source=str(corrupt_right),
+    )
     frame = loader.get_next_frame()
 
     assert frame is None
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_08_sequential_frame_state_isolation(mock_yolo_cls, kitti_pipeline_env, dummy_weights):
+def test_it_pipe_08_sequential_frame_state_isolation(
+    mock_yolo_cls, kitti_pipeline_env, dummy_weights
+):
     """IT-PIPE-08: Sequential frame execution without state retention."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
 
     result_0 = MagicMock()
-    result_0.boxes = [create_mock_box(cls_id=0, conf=0.90, coords=[
-                                      10.0, 10.0, 100.0, 100.0])]
+    result_0.boxes = [
+        create_mock_box(cls_id=0, conf=0.90, coords=[10.0, 10.0, 100.0, 100.0])
+    ]
 
     result_1 = MagicMock()
     result_1.boxes = []
@@ -244,24 +263,29 @@ def test_it_pipe_08_sequential_frame_state_isolation(mock_yolo_cls, kitti_pipeli
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
     detector = YOLOVehicleDetector(weights_path=dummy_weights, device="cpu")
 
     # Frame 0 execution (contains target)
     frame_0 = loader.get_next_frame()
     detections_0 = detector.detect(
-        preprocessor.process_pair(frame_0).left_frame)
+        preprocessor.process_pair(frame_0).left_frame
+    )
     assert len(detections_0) == 1
 
     # Frame 1 execution (empty target scene)
     frame_1 = loader.get_next_frame()
     detections_1 = detector.detect(
-        preprocessor.process_pair(frame_1).left_frame)
+        preprocessor.process_pair(frame_1).left_frame
+    )
     assert len(detections_1) == 0
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_09_variable_raw_dimension_adaptation(mock_yolo_cls, tmp_path, dummy_weights):
+def test_it_pipe_09_variable_raw_dimension_adaptation(
+    mock_yolo_cls, tmp_path, dummy_weights
+):
     """IT-PIPE-09: Preprocessor adapts non-standard raw resolutions cleanly."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
@@ -295,7 +319,9 @@ def test_it_pipe_09_variable_raw_dimension_adaptation(mock_yolo_cls, tmp_path, d
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_10_zero_intensity_blank_frame_propagation(mock_yolo_cls, kitti_pipeline_env, dummy_weights):
+def test_it_pipe_10_zero_intensity_blank_frame_propagation(
+    mock_yolo_cls, kitti_pipeline_env, dummy_weights
+):
     """IT-PIPE-10: Zero-intensity / black frame pipeline propagation."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
@@ -309,7 +335,8 @@ def test_it_pipe_10_zero_intensity_blank_frame_propagation(mock_yolo_cls, kitti_
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
     detector = YOLOVehicleDetector(weights_path=dummy_weights, device="cpu")
 
     _ = loader.get_next_frame()
@@ -323,20 +350,22 @@ def test_it_pipe_10_zero_intensity_blank_frame_propagation(mock_yolo_cls, kitti_
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_11_dense_multi_vehicle_detection(mock_yolo_cls, kitti_pipeline_env, dummy_weights):
+def test_it_pipe_11_dense_multi_vehicle_detection(
+    mock_yolo_cls, kitti_pipeline_env, dummy_weights
+):
     """IT-PIPE-11: Concurrent multi-class vehicle perception."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
 
     mock_boxes = [
         create_mock_box(cls_id=0, conf=0.92, coords=[
-                        20.0, 40.0, 120.0, 110.0]),   # Car 1
+                        20.0, 40.0, 120.0, 110.0]),
         create_mock_box(cls_id=0, conf=0.88, coords=[
-                        140.0, 50.0, 230.0, 120.0]),  # Car 2
+                        140.0, 50.0, 230.0, 120.0]),
         create_mock_box(cls_id=1, conf=0.85, coords=[
-                        250.0, 30.0, 380.0, 150.0]),  # Van
+                        250.0, 30.0, 380.0, 150.0]),
         create_mock_box(cls_id=2, conf=0.91, coords=[
-                        400.0, 10.0, 580.0, 180.0]),  # Truck
+                        400.0, 10.0, 580.0, 180.0]),
     ]
     mock_result = MagicMock()
     mock_result.boxes = mock_boxes
@@ -347,7 +376,8 @@ def test_it_pipe_11_dense_multi_vehicle_detection(mock_yolo_cls, kitti_pipeline_
         right_source=kitti_pipeline_env["right_dir"],
     )
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
     detector = YOLOVehicleDetector(weights_path=dummy_weights, device="cpu")
 
     raw_frame = loader.get_next_frame()
@@ -362,7 +392,8 @@ def test_it_pipe_11_dense_multi_vehicle_detection(mock_yolo_cls, kitti_pipeline_
 def test_it_pipe_12_preprocessor_rejects_corrupted_stereopair(kitti_pipeline_env):
     """IT-PIPE-12: Malformed / corrupted stereo pair input rejection."""
     preprocessor = StereoFramePreprocessor(
-        calib_file_path=kitti_pipeline_env["calib_file"])
+        calib_file_path=kitti_pipeline_env["calib_file"]
+    )
 
     corrupted_payloads = [
         None,
@@ -376,7 +407,9 @@ def test_it_pipe_12_preprocessor_rejects_corrupted_stereopair(kitti_pipeline_env
 
 
 @patch("src.perception.detector.YOLO")
-def test_it_pipe_13_detector_enforces_expected_input_dimensions(mock_yolo_cls, dummy_weights):
+def test_it_pipe_13_detector_enforces_expected_input_dimensions(
+    mock_yolo_cls, dummy_weights
+):
     """IT-PIPE-13: Dimension mismatch rejection in detector."""
     mock_model = MagicMock()
     mock_yolo_cls.return_value = mock_model
@@ -391,7 +424,7 @@ def test_it_pipe_13_detector_enforces_expected_input_dimensions(mock_yolo_cls, d
 
 
 def test_it_pipe_14_stereo_temporal_desynchronization_and_repair(tmp_path):
-    """IT-PIPE-14: Stereo timestamp desynchronization rejection and missing timestamp repair."""
+    """IT-PIPE-14: Stereo timestamp desynchronization rejection and repair."""
     left_dir = tmp_path / "strict_left"
     right_dir = tmp_path / "strict_right"
     left_dir.mkdir(parents=True, exist_ok=True)
