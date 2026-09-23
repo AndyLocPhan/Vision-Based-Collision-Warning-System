@@ -66,11 +66,12 @@ class YOLOVehicleDetector(IVehicleDetector):
             List of BoundingBox2D objects with detected vehicle coordinates.
         """
         # Defensive input dimension and type validation
+        # Strict input validation: must be ndarray and strictly (192, 640, 3)
         if not isinstance(frame, np.ndarray):
             raise TypeError(
                 f"Input frame must be a numpy ndarray, got {type(frame).__name__}"
             )
-        if frame.ndim != 3 or frame.shape[:2] != (192, 640):
+        if frame.shape != (192, 640, 3):
             raise ValueError(
                 f"Input frame dimension mismatch: expected shape (192, 640, 3), got {frame.shape}"
             )
