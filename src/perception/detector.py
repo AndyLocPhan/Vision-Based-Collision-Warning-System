@@ -31,7 +31,7 @@ class YOLOVehicleDetector(IVehicleDetector):
     def __init__(
         self,
         weights_path: str,
-        conf_threshold: float = 0.45,
+        conf_threshold: float = 0.1,
         iou_threshold: float = 0.50,
         device: str = "auto",
     ):
