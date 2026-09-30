@@ -5,7 +5,7 @@ from typing import List, Optional
 import cv2
 import numpy as np
 
-from src.core.dto import BoundingBox2D, TrackedVehicle
+from src.core.dto import TrackedVehicle
 from src.perception.detector import YOLOVehicleDetector
 from src.perception.tracker import ByteVehicleTracker
 from src.ingestion.loader import StereoFrameLoader
@@ -78,7 +78,10 @@ def render_stereo_display(
     show_epipolar: bool,
     tracks: Optional[List[TrackedVehicle]] = None,
 ) -> np.ndarray:
-    """Stacks stereo feeds horizontally with diagnostic HUD, epipolar guides, and tracked vehicles."""
+    """
+    Stacks stereo feeds horizontally with diagnostic HUD,
+    epipolar guides, and tracked vehicles.
+    """
     display_left = left_img.copy()
     display_right = right_img.copy()
 
