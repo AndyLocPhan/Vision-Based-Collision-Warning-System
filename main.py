@@ -5,8 +5,9 @@ from typing import List, Optional
 import cv2
 import numpy as np
 
-from src.core.dto import BoundingBox2D
+from src.core.dto import TrackedVehicle
 from src.perception.detector import YOLOVehicleDetector
+from src.perception.tracker import ByteVehicleTracker
 from src.ingestion.loader import StereoFrameLoader
 from src.ingestion.preprocessor import StereoFramePreprocessor
 
@@ -22,10 +23,10 @@ def draw_epipolar_lines(
     return annotated
 
 
-def draw_detections(
-    image: np.ndarray, detections: List[BoundingBox2D]
+def draw_tracked_vehicles(
+    image: np.ndarray, tracks: List[TrackedVehicle]
 ) -> np.ndarray:
-    """Renders 2D bounding boxes, class labels, and confidence scores."""
+    """Renders 2D bounding boxes, persistent Track IDs, class labels, and confidence."""
     annotated = image.copy()
     color_palette = {
         "Car": (0, 255, 0),      # Bright Green
@@ -33,15 +34,15 @@ def draw_detections(
         "Truck": (0, 140, 255),  # Deep Orange
     }
 
-    for det in detections:
-        x1, y1, x2, y2 = det.box
-        color = color_palette.get(det.class_name, (0, 255, 255))
+    for trk in tracks:
+        x1, y1, x2, y2 = trk.box
+        color = color_palette.get(trk.class_name, (0, 255, 255))
 
         # Draw 2D bounding box
         cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
 
-        # Render label header with filled background for readability
-        label = f"{det.class_name} {det.confidence:.2f}"
+        # Render label with persistent track ID
+        label = f"ID:{trk.track_id} {trk.class_name} {trk.confidence:.2f}"
         (text_w, text_h), baseline = cv2.getTextSize(
             label, cv2.FONT_HERSHEY_SIMPLEX, 0.4, 1
         )
@@ -75,15 +76,18 @@ def render_stereo_display(
     frame_id: int,
     timestamp: float,
     show_epipolar: bool,
-    detections: Optional[List[BoundingBox2D]] = None,
+    tracks: Optional[List[TrackedVehicle]] = None,
 ) -> np.ndarray:
-    """Stacks stereo feeds horizontally with diagnostic HUD, epipolar guides, and detections."""
+    """
+    Stacks stereo feeds horizontally with diagnostic HUD,
+    epipolar guides, and tracked vehicles.
+    """
     display_left = left_img.copy()
     display_right = right_img.copy()
 
-    # Draw detected vehicle bounding boxes on the primary left camera feed
-    if detections:
-        display_left = draw_detections(display_left, detections)
+    # Draw tracked vehicle bounding boxes and IDs on the primary left camera feed
+    if tracks:
+        display_left = draw_tracked_vehicles(display_left, tracks)
 
     if show_epipolar:
         display_left = draw_epipolar_lines(display_left, line_interval=24)
@@ -100,11 +104,11 @@ def render_stereo_display(
 
     status_color = (0, 255, 0) if show_epipolar else (200, 200, 200)
     lines_status = "ON [yL == yR]" if show_epipolar else "OFF"
-    num_detected = len(detections) if detections is not None else 0
+    num_tracked = len(tracks) if tracks is not None else 0
     hud_text = (
         f"Frame: {frame_id:04d} | Time: {time_str} | "
         f"Shape: {left_img.shape[1]}x{left_img.shape[0]} | "
-        f"Vehicles: {num_detected} | Epipolar Grid (E): {lines_status}"
+        f"Tracks: {num_tracked} | Epipolar Grid (E): {lines_status}"
     )
 
     cv2.rectangle(combined, (0, 0), (combined_w, 30), (20, 20, 20), -1)
@@ -123,7 +127,7 @@ def render_stereo_display(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="VFCWS Ingestion, Preprocessing & Detection Visualizer"
+        description="VFCWS Ingestion, Preprocessing, Detection & Tracking Visualizer"
     )
     parser.add_argument("--left", type=str, required=True,
                         help="Path to left camera directory")
@@ -133,8 +137,8 @@ def main():
                         help="Path to calib_cam_to_cam.txt")
     parser.add_argument("--weights", type=str, default=None,
                         help="Path to fine-tuned YOLO weights (e.g. models/best.pt)")
-    parser.add_argument("--conf", type=float, default=0.45,
-                        help="Confidence threshold for vehicle detection")
+    parser.add_argument("--conf", type=float, default=0.10,
+                        help="Confidence threshold for vehicle detection (0.10 for ByteTrack)")
     parser.add_argument("--fps", type=float, default=10.0,
                         help="Camera nominal playback FPS")
     args = parser.parse_args()
@@ -155,13 +159,22 @@ def main():
 
     # Initialize vehicle detector if model weights are provided
     detector = None
+    tracker = None
     if args.weights:
         detector = YOLOVehicleDetector(
             weights_path=args.weights,
             conf_threshold=args.conf,
         )
+        # Initialize ByteTrack with aligned primary/secondary thresholds
+        tracker = ByteVehicleTracker(
+            high_thresh=0.45,
+            low_thresh=0.10,
+            match_thresh=0.70,
+            max_lost_frames=15,
+        )
         print(
             f"[INFO] YOLO Vehicle Detector loaded onto device: {detector.device}")
+        print("[INFO] ByteTrack Vehicle Tracker initialized.")
 
     show_epipolar = True
     delay_ms = int(1000.0 / args.fps)
@@ -174,7 +187,7 @@ def main():
 
     paused = False
     current_processed = None
-    current_detections: List[BoundingBox2D] = []
+    current_tracks: List[TrackedVehicle] = []
 
     while True:
         if not paused:
@@ -184,12 +197,12 @@ def main():
                 break
             current_processed = preprocessor.process_pair(raw_pair)
 
-            # Execute vehicle inference on rectified left frame
-            if detector and current_processed.is_valid:
-                current_detections = detector.detect(
-                    current_processed.left_frame)
+            # Detection & Tracking pipeline
+            if detector and tracker and current_processed.is_valid:
+                detections = detector.detect(current_processed.left_frame)
+                current_tracks = tracker.update(detections)
             else:
-                current_detections = []
+                current_tracks = []
 
         if current_processed is not None:
             view = render_stereo_display(
@@ -198,9 +211,9 @@ def main():
                 current_processed.frame_id,
                 current_processed.timestamp,
                 show_epipolar=show_epipolar,
-                detections=current_detections,
+                tracks=current_tracks,
             )
-            cv2.imshow("VFCWS - Stereo Rectification & Vehicle Detection", view)
+            cv2.imshow("VFCWS - Stereo Rectification & Vehicle Tracking", view)
 
         key = cv2.waitKey(delay_ms if not paused else 30) & 0xFF
         if key in (ord("q"), 27):
