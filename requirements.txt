@@ -16,3 +16,6 @@ torchvision==0.17.2
 
 # Object Detection
 ultralytics==8.4.123
+
+# scipy (used in ByteTrack)
+scipy==1.13.1

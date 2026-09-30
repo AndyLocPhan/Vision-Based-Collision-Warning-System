@@ -58,3 +58,52 @@ class BoundingBox2D:
     def center(self) -> Tuple[float, float]:
         """Calculates (x_center, y_center) coordinate in pixel space."""
         return (self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0
+
+
+@dataclass(frozen=True)
+class TrackedVehicle:
+    """
+    Attributes:
+        track_id: Persistent unique identifier for the vehicle track
+        class_id: Numerical class identifier (0: Car, 1: Van, 2: Truck)
+        class_name: Class name corresponding to class_id
+        confidence: Associated detection confidence score in range [0.0, 1.0]
+        box: Filtered bounding box pixel coordinates (x1, y1, x2, y2)
+        is_confirmed: Confirmation status (True if confirmed by consecutive hits)
+    """
+
+    track_id: int
+    class_id: int
+    class_name: str
+    confidence: float
+    box: Tuple[int, int, int, int]
+    is_confirmed: bool = True
+
+    @property
+    def x1(self) -> int:
+        return self.box[0]
+
+    @property
+    def y1(self) -> int:
+        return self.box[1]
+
+    @property
+    def x2(self) -> int:
+        return self.box[2]
+
+    @property
+    def y2(self) -> int:
+        return self.box[3]
+
+    @property
+    def width(self) -> int:
+        return max(0, self.box[2] - self.box[0])
+
+    @property
+    def height(self) -> int:
+        return max(0, self.box[3] - self.box[1])
+
+    @property
+    def center(self) -> Tuple[float, float]:
+        """Calculates (x_center, y_center) coordinate in pixel space."""
+        return (self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0
