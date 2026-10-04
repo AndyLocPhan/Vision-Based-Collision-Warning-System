@@ -345,7 +345,8 @@ def main():
                     )
                     print(
                         f"[INFO] StereoDepthEstimator initialized: "
-                        f"fx={fx_scaled:.2f} px (scaled from {fx_native:.2f} by {scale_x:.4f} for {int(current_w)}w), "
+                        f"fx={fx_scaled:.2f} px (scaled from {fx_native:.2f} "
+                        f"by {scale_x:.4f} for {int(current_w)}w), "
                         f"baseline={baseline:.3f} m"
                     )
 
