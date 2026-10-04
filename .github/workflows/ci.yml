@@ -32,7 +32,7 @@ jobs:
 
       - name: Lint with flake8
         run: |
-          flake8 src/ tests/ main.py --count --max-line-length=100 --statistics
+          flake8 src/ tests/ main.py --count --max-line-length=120 --statistics
 
       - name: Run unit tests with pytest
         run: |
