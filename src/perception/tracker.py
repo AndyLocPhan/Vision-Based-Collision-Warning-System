@@ -201,7 +201,7 @@ class ByteVehicleTracker(IVehicleTracker):
     def __init__(
         self,
         high_thresh: float = 0.45,
-        low_thresh: float = 0.10,
+        low_thresh: float = 0.15,
         match_thresh: float = 0.70,
         max_lost_frames: int = 15,
         min_confirm_hits: int = 2,
@@ -238,7 +238,7 @@ class ByteVehicleTracker(IVehicleTracker):
 
     @staticmethod
     def _validate_inputs(detections: List[BoundingBox2D]) -> None:
-        """Defensively validates input detection list structure and geometry."""
+        """validate input detection list structure and geometry."""
         if not isinstance(detections, list):
             raise TypeError(
                 f"Detections payload must be a list, got {type(detections).__name__}"
