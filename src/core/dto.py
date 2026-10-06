@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 import numpy as np
-from typing import Tuple
+from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -107,3 +107,17 @@ class TrackedVehicle:
     def center(self) -> Tuple[float, float]:
         """Calculates (x_center, y_center) coordinate in pixel space."""
         return (self.box[0] + self.box[2]) / 2.0, (self.box[1] + self.box[3]) / 2.0
+
+
+@dataclass(frozen=True)
+class VehicleSpatialState:
+    """Encapsulates estimated 3D spatial position and lane relevance for a vehicle."""
+
+    track_id: int
+    class_name: str
+    box: Tuple[int, int, int, int]
+    z_m: Optional[float]          # Longitudinal distance in meters
+    # Lateral distance in meters (0 = ego optical axis)
+    x_m: Optional[float]
+    is_in_path: bool              # True if within ego-lane corridor
+    is_cipv: bool                 # True if closest in-path vehicle
