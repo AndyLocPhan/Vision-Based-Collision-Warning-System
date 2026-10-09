@@ -364,7 +364,7 @@ def main():
                         fx=fx_scaled,
                         baseline=baseline,
                         contact_patch_ratio=0.30,
-                        min_depth=2.0,
+                        min_depth=1.5,
                         max_depth=80.0,
                     )
                     print(
@@ -392,7 +392,7 @@ def main():
                         cx=cx_scaled,
                         lane_width=3.60,
                         lateral_offset=0.0,
-                        min_depth=2.0,
+                        min_depth=1.5,
                         max_depth=80.0,
                     )
                     print(

@@ -24,10 +24,10 @@ class StereoDepthEstimator:
         baseline: float,
         min_disparity: float = 0.5,
         contact_patch_ratio: float = 0.30,
-        min_depth: float = 2.0,
+        min_depth: float = 1.5,
         max_depth: float = 80.0,
         min_valid_pixels: int = 15,
-        num_disparities: int = 64,
+        num_disparities: int = 128,
         block_size: int = 5,
     ) -> None:
         """
