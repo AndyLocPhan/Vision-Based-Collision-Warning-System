@@ -1,0 +1,171 @@
+{
+  "scenario_name": "nominal_lead_tracking",
+  "description": "Continuous lead vehicle tracking with measurement jitter to verify confirmation",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            280,
+            80,
+            340,
+            140
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 1,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.89,
+          "box": [
+            283,
+            80,
+            343,
+            140
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 2,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            284,
+            81,
+            344,
+            141
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 3,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.87,
+          "box": [
+            292,
+            81,
+            352,
+            141
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 4,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            288,
+            82,
+            348,
+            142
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 5,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.89,
+          "box": [
+            298,
+            82,
+            358,
+            142
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 6,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.91,
+          "box": [
+            294,
+            83,
+            354,
+            143
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 7,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.86,
+          "box": [
+            304,
+            83,
+            364,
+            143
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 8,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            300,
+            84,
+            360,
+            144
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 9,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.89,
+          "box": [
+            306,
+            84,
+            366,
+            144
+          ]
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "expected_confirmed_frame": 1,
+    "expected_track_id": 1,
+    "total_unique_ids": 1
+  }
+}
