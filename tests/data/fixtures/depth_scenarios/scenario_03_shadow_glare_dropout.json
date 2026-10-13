@@ -1,0 +1,30 @@
+{
+  "scenario_name": "shadow_glare_dropout",
+  "description": "Tracked vehicle in complete dark shadow / untextured glare where stereo disparity is unresolvable",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.85,
+          "box": [
+            260,
+            60,
+            340,
+            120
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "scene_mode": "dark",
+      "expected_available": false
+    }
+  ],
+  "ground_truth": {
+    "track_id": 1,
+    "must_be_omitted": true
+  }
+}
