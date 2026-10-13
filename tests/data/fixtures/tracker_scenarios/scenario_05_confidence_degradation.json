@@ -1,0 +1,89 @@
+{
+  "scenario_name": "confidence_degradation",
+  "description": "Track drops confidence to 0.25 and is maintained via Stage 2 association",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.85,
+          "box": [
+            220,
+            60,
+            280,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 1,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.86,
+          "box": [
+            222,
+            60,
+            282,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 2,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.25,
+          "box": [
+            224,
+            60,
+            284,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 3,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.28,
+          "box": [
+            226,
+            60,
+            286,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 4,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.85,
+          "box": [
+            228,
+            60,
+            288,
+            120
+          ]
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "expected_preserved_id": 1
+  }
+}

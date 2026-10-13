@@ -1,0 +1,33 @@
+{
+  "scenario_name": "fleeting_false_positive",
+  "description": "High-confidence detection appearing for 1 frame and vanishing",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.92,
+          "box": [
+            150,
+            60,
+            210,
+            120
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 1,
+      "detections": []
+    },
+    {
+      "frame_idx": 2,
+      "detections": []
+    }
+  ],
+  "ground_truth": {
+    "should_never_confirm": true
+  }
+}

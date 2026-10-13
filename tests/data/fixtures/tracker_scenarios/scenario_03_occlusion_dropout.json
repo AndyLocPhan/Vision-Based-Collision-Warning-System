@@ -1,0 +1,118 @@
+{
+  "scenario_name": "occlusion_dropout_and_reappearance",
+  "description": "Track suffers 15-frame dropout and re-appears on frame 17",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            250,
+            70,
+            310,
+            130
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 1,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.89,
+          "box": [
+            252,
+            70,
+            312,
+            130
+          ]
+        }
+      ]
+    },
+    {
+      "frame_idx": 2,
+      "detections": []
+    },
+    {
+      "frame_idx": 3,
+      "detections": []
+    },
+    {
+      "frame_idx": 4,
+      "detections": []
+    },
+    {
+      "frame_idx": 5,
+      "detections": []
+    },
+    {
+      "frame_idx": 6,
+      "detections": []
+    },
+    {
+      "frame_idx": 7,
+      "detections": []
+    },
+    {
+      "frame_idx": 8,
+      "detections": []
+    },
+    {
+      "frame_idx": 9,
+      "detections": []
+    },
+    {
+      "frame_idx": 10,
+      "detections": []
+    },
+    {
+      "frame_idx": 11,
+      "detections": []
+    },
+    {
+      "frame_idx": 12,
+      "detections": []
+    },
+    {
+      "frame_idx": 13,
+      "detections": []
+    },
+    {
+      "frame_idx": 14,
+      "detections": []
+    },
+    {
+      "frame_idx": 15,
+      "detections": []
+    },
+    {
+      "frame_idx": 16,
+      "detections": []
+    },
+    {
+      "frame_idx": 17,
+      "detections": [
+        {
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.85,
+          "box": [
+            254,
+            70,
+            314,
+            130
+          ]
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "reappearance_frame": 17,
+    "expected_preserved_id": 1
+  }
+}
