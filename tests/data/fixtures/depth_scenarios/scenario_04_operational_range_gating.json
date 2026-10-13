@@ -1,0 +1,68 @@
+{
+  "scenario_name": "operational_range_gating",
+  "description": "Evaluation of range limits: Target A beyond 80m (d=2 -> 100m) and Target B within range (d=10 -> 20m)",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            150,
+            70,
+            210,
+            110
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            300,
+            60,
+            380,
+            130
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            150,
+            70,
+            210,
+            110
+          ],
+          "disparity": 2.0,
+          "texture": "random"
+        },
+        {
+          "box": [
+            300,
+            60,
+            380,
+            130
+          ],
+          "disparity": 10.0,
+          "texture": "random"
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "omitted_track_ids": [
+      1
+    ],
+    "valid_track_ids": [
+      2
+    ],
+    "expected_depth_track_2": 20.0
+  }
+}

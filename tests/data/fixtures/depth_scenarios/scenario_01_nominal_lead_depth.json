@@ -1,0 +1,134 @@
+{
+  "scenario_name": "nominal_lead_distance_tracking",
+  "description": "Continuous distance tracking of an approaching lead vehicle across consecutive frames",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            270,
+            70,
+            350,
+            130
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            270,
+            70,
+            350,
+            130
+          ],
+          "disparity": 10.0,
+          "texture": "random"
+        }
+      ],
+      "expected_depth_m": 20.0
+    },
+    {
+      "frame_idx": 1,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            268,
+            68,
+            352,
+            132
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            268,
+            68,
+            352,
+            132
+          ],
+          "disparity": 12.0,
+          "texture": "random"
+        }
+      ],
+      "expected_depth_m": 16.67
+    },
+    {
+      "frame_idx": 2,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            265,
+            65,
+            355,
+            135
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            265,
+            65,
+            355,
+            135
+          ],
+          "disparity": 15.0,
+          "texture": "random"
+        }
+      ],
+      "expected_depth_m": 13.34
+    },
+    {
+      "frame_idx": 3,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.91,
+          "box": [
+            260,
+            60,
+            360,
+            140
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            260,
+            60,
+            360,
+            140
+          ],
+          "disparity": 20.0,
+          "texture": "random"
+        }
+      ],
+      "expected_depth_m": 10.0
+    }
+  ],
+  "ground_truth": {
+    "track_id": 1,
+    "tolerance_m": 0.3
+  }
+}

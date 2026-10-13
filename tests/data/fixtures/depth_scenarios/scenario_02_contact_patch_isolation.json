@@ -1,0 +1,41 @@
+{
+  "scenario_name": "contact_patch_isolation",
+  "description": "Vehicle with high background/sky interference in upper bounding box; lower 30% contact patch isolated",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            250,
+            50,
+            350,
+            150
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            250,
+            50,
+            350,
+            150
+          ],
+          "disparity": 20.0,
+          "texture": "sky_top"
+        }
+      ],
+      "expected_depth_m": 10.0
+    }
+  ],
+  "ground_truth": {
+    "track_id": 1,
+    "tolerance_m": 0.3
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "scenario_name": "multi_vehicle_concurrent_depth",
+  "description": "Concurrent distance estimation for two vehicles: Lead Car at 10m (d=20) and Adjacent Truck at 25m (d=8)",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.92,
+          "box": [
+            220,
+            60,
+            300,
+            130
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 2,
+          "class_name": "Truck",
+          "confidence": 0.89,
+          "box": [
+            400,
+            50,
+            490,
+            140
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "objects_stereo": [
+        {
+          "box": [
+            220,
+            60,
+            300,
+            130
+          ],
+          "disparity": 20.0,
+          "texture": "random"
+        },
+        {
+          "box": [
+            400,
+            50,
+            490,
+            140
+          ],
+          "disparity": 8.0,
+          "texture": "random"
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "expected_depths": {
+      "1": 10.0,
+      "2": 25.0
+    },
+    "tolerance_m": 0.5
+  }
+}
