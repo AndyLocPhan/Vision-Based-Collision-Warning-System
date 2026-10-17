@@ -1,0 +1,33 @@
+{
+  "scenario_name": "curved_road_range_taper_exclusion",
+  "description": "Range-dependent corridor tapering prevents adjacent vehicle at 55m from leaking into corridor",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            331,
+            90,
+            339,
+            110
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 55.0
+      },
+      "expected_cipv_id": null
+    }
+  ],
+  "ground_truth": {
+    "expected_cipv_id": null,
+    "is_in_path_with_taper": false,
+    "is_in_path_without_taper": true
+  }
+}

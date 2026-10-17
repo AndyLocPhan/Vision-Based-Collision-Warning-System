@@ -1,0 +1,82 @@
+{
+  "scenario_name": "lead_cut_out_and_next_target_promotion",
+  "description": "Primary lead vehicle changes lanes out of travel path, promoting second in-line vehicle to CIPV",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            298,
+            75,
+            342,
+            135
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            310,
+            88,
+            330,
+            118
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 15.0,
+        "2": 35.0
+      },
+      "expected_cipv_id": 1
+    },
+    {
+      "frame_idx": 1,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            229,
+            75,
+            273,
+            135
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            310,
+            88,
+            330,
+            118
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 15.0,
+        "2": 35.0
+      },
+      "expected_cipv_id": 2
+    }
+  ],
+  "ground_truth": {
+    "f0_cipv_id": 1,
+    "f1_cipv_id": 2
+  }
+}

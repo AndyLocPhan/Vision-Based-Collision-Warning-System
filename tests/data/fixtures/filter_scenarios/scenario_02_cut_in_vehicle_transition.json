@@ -1,0 +1,82 @@
+{
+  "scenario_name": "cut_in_vehicle_transition",
+  "description": "Vehicle cutting in from adjacent right lane takes over CIPV designation from more distant lead vehicle",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            306,
+            85,
+            334,
+            125
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            366,
+            75,
+            411,
+            135
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 25.0,
+        "2": 15.0
+      },
+      "expected_cipv_id": 1
+    },
+    {
+      "frame_idx": 1,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            306,
+            85,
+            334,
+            125
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            342,
+            75,
+            386,
+            135
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 25.0,
+        "2": 15.0
+      },
+      "expected_cipv_id": 2
+    }
+  ],
+  "ground_truth": {
+    "f0_cipv_id": 1,
+    "f1_cipv_id": 2
+  }
+}

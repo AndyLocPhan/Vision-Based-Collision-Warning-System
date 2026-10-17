@@ -1,0 +1,75 @@
+{
+  "scenario_name": "clear_corridor_dense_adjacent_traffic",
+  "description": "Ego lane is completely clear while left and right lanes contain multiple vehicles",
+  "frames": [
+    {
+      "frame_idx": 0,
+      "tracks": [
+        {
+          "track_id": 1,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.9,
+          "box": [
+            185,
+            75,
+            240,
+            135
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 2,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.88,
+          "box": [
+            262,
+            85,
+            286,
+            120
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 3,
+          "class_id": 2,
+          "class_name": "Truck",
+          "confidence": 0.91,
+          "box": [
+            380,
+            65,
+            422,
+            140
+          ],
+          "is_confirmed": true
+        },
+        {
+          "track_id": 4,
+          "class_id": 0,
+          "class_name": "Car",
+          "confidence": 0.85,
+          "box": [
+            352,
+            85,
+            374,
+            120
+          ],
+          "is_confirmed": true
+        }
+      ],
+      "track_depths": {
+        "1": 12.0,
+        "2": 28.0,
+        "3": 16.0,
+        "4": 30.0
+      },
+      "expected_cipv_id": null
+    }
+  ],
+  "ground_truth": {
+    "expected_cipv_id": null,
+    "total_vehicles": 4,
+    "all_excluded": true
+  }
+}
