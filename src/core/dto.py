@@ -121,3 +121,30 @@ class VehicleSpatialState:
     x_m: Optional[float]
     is_in_path: bool              # True if within ego-lane corridor
     is_cipv: bool                 # True if closest in-path vehicle
+
+
+@dataclass(frozen=True)
+class KinematicsData:
+    """
+    Encapsulates relative motion kinematics and collision risk metrics for a vehicle.
+
+    Attributes:
+        track_id: Tracking identifier of the evaluated vehicle (typically CIPV)
+        distance_z: Current longitudinal distance in meters (Z)
+        v_rel: Relative longitudinal velocity in m/s (dZ/dt; negative = closing in, positive = pulling away)
+        ttc: Estimated Time-to-Collision in seconds (None if opening or stationary)
+        v_rel_x: Optional relative lateral velocity in m/s (dX/dt; positive = right, negative = left)
+        timestamp: Optional capture/estimation timestamp in seconds
+    """
+
+    track_id: int
+    distance_z: Optional[float]
+    v_rel: Optional[float]
+    ttc: Optional[float]
+    v_rel_x: Optional[float] = None
+    timestamp: Optional[float] = None
+
+    @property
+    def is_closing(self) -> bool:
+        """True if the target vehicle is actively closing in (distance decreasing)."""
+        return self.v_rel is not None and self.v_rel < 0.0
