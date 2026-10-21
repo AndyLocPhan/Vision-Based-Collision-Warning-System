@@ -5,9 +5,10 @@ from typing import Dict, List, Optional, Set
 import cv2
 import numpy as np
 
-from src.core.dto import TrackedVehicle
+from src.core.dto import KinematicsData, TrackedVehicle, VehicleSpatialState
 from src.kinematics.depth import StereoDepthEstimator
 from src.kinematics.filter import InLaneRelevanceFilter
+from src.kinematics.kinematicsCalculator import KinematicsCalculator
 from src.perception.detector import YOLOVehicleDetector
 from src.perception.tracker import ByteVehicleTracker
 from src.ingestion.loader import StereoFrameLoader
@@ -39,9 +40,9 @@ def draw_tracked_vehicles(
     in_path_track_ids: Optional[Set[int]] = None,
 ) -> np.ndarray:
     """
-    Renders clean 2D bounding boxes and compact track IDs only[cite: 3].
+    Renders clean 2D bounding boxes and compact track IDs only.
     Renders an additional outer bounding box around in-path vehicles.
-    Omits class names, confidence scores, and distance tags to prevent clutter[cite: 3].
+    Omits class names, confidence scores, and distance tags to prevent clutter.
     """
     annotated = image.copy()
     h, w = annotated.shape[:2]
@@ -101,89 +102,183 @@ def render_telemetry_panel(
     panel_width: int,
     tracks: List[TrackedVehicle],
     track_depths: Dict[int, float],
-    panel_height: int = 80,
+    cipv: Optional[VehicleSpatialState] = None,
+    cipv_kinematics: Optional[KinematicsData] = None,
+    panel_height: int = 88,
 ) -> np.ndarray:
     """
-    Constructs a dark dashboard panel below the stereo feed[cite: 3].
-    Renders active vehicles as telemetry cards sorted ascending by vehicle track_id[cite: 3].
+    Constructs a fixed-layout dashboard panel with a dedicated CIPV card at
+    a consistent position on the left, followed by secondary active targets.
     """
     panel = np.full((panel_height, panel_width, 3), 24, dtype=np.uint8)
 
     # Top boundary line
     cv2.line(panel, (0, 0), (panel_width, 0), (60, 60, 60), 2)
 
-    if not tracks:
+    # -------------------------------------------------------------
+    # 1. Dedicated Consistent CIPV Telemetry Card (Fixed: x1=14, w=264)
+    # -------------------------------------------------------------
+    cipv_x1 = 14
+    cipv_w = 264
+    cipv_x2 = cipv_x1 + cipv_w
+    cipv_y1 = 8
+    cipv_y2 = panel_height - 8
+
+    # Consistent visual styling: Amber accent when target is present, Muted Gray when open
+    accent_color = (0, 200, 255) if cipv is not None else (70, 70, 70)
+
+    # Container background and border
+    cv2.rectangle(panel, (cipv_x1, cipv_y1),
+                  (cipv_x2, cipv_y2), (36, 36, 36), -1)
+    cv2.rectangle(panel, (cipv_x1, cipv_y1), (cipv_x2, cipv_y2),
+                  accent_color, 2 if cipv else 1)
+    # Left accent color stripe
+    cv2.rectangle(panel, (cipv_x1, cipv_y1),
+                  (cipv_x1 + 6, cipv_y2), accent_color, -1)
+
+    if cipv is not None:
+        title_text = f"CIPV: #{cipv.track_id} ({cipv.class_name})"
         cv2.putText(
             panel,
-            "NO ACTIVE TARGETS IN SCENE",
-            (20, 48),
+            title_text,
+            (cipv_x1 + 14, cipv_y1 + 18),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.52,
-            (120, 120, 120),
+            0.40,
+            (240, 240, 240),
             1,
             cv2.LINE_AA,
         )
-        return panel
 
-    # Sort tracks strictly by persistent track_id for visual stability across frames
-    sorted_tracks = sorted(tracks, key=lambda t: t.track_id)
+        z_str = f"{cipv.z_m:.1f} m" if cipv.z_m is not None else "--- m"
+        x_str = f"{cipv.x_m:+.2f} m" if cipv.x_m is not None else "--- m"
+        cv2.putText(
+            panel,
+            f"Z: {z_str}  |  X: {x_str}",
+            (cipv_x1 + 14, cipv_y1 + 38),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.44,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
 
-    card_width = 175
-    card_margin = 12
-    card_y1 = 10
-    card_y2 = panel_height - 10
-    max_visible_cards = (panel_width - 20) // (card_width + card_margin)
+        if cipv_kinematics is not None and cipv_kinematics.v_rel is not None:
+            v_ms = cipv_kinematics.v_rel
+            v_kmh = v_ms * 3.6
+            v_str = f"{v_ms:+.1f} m/s ({v_kmh:+.0f} km/h)"
+            v_color = (0, 0, 255) if v_ms < -0.2 else ((0, 255, 0)
+                                                       if v_ms > 0.2 else (200, 200, 200))
+        else:
+            v_str = "Calculating..."
+            v_color = (160, 160, 160)
 
-    for i, trk in enumerate(sorted_tracks[:max_visible_cards]):
-        x1 = 16 + i * (card_width + card_margin)
+        ttc_str = f"{cipv_kinematics.ttc:.1f} s" if (
+            cipv_kinematics and cipv_kinematics.ttc) else "--- s"
+
+        cv2.putText(
+            panel,
+            f"Vrel: {v_str}",
+            (cipv_x1 + 14, cipv_y1 + 54),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.40,
+            v_color,
+            1,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            panel,
+            f"TTC : {ttc_str}",
+            (cipv_x1 + 14, cipv_y1 + 68),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.44,
+            (220, 220, 220),
+            1,
+            cv2.LINE_AA,
+        )
+    else:
+        cv2.putText(
+            panel,
+            "CIPV: NO IN-PATH TARGET",
+            (cipv_x1 + 14, cipv_y1 + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42,
+            (150, 150, 150),
+            1,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            panel,
+            "Travel Corridor: CLEAR",
+            (cipv_x1 + 14, cipv_y1 + 54),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.44,
+            (0, 200, 0),
+            1,
+            cv2.LINE_AA,
+        )
+
+    # -------------------------------------------------------------
+    # 2. Vertical Divider Between Dedicated CIPV and Secondary Targets
+    # -------------------------------------------------------------
+    divider_x = cipv_x2 + 14
+    cv2.line(panel, (divider_x, 10), (divider_x,
+             panel_height - 10), (60, 60, 60), 1)
+
+    # -------------------------------------------------------------
+    # 3. Secondary Vehicle Cards (Excluding CIPV to avoid duplicates)
+    # -------------------------------------------------------------
+    cipv_id = cipv.track_id if cipv is not None else None
+    secondary_tracks = [t for t in tracks if t.track_id != cipv_id]
+    sorted_secondary = sorted(secondary_tracks, key=lambda t: t.track_id)
+
+    card_width = 160
+    card_margin = 10
+    start_x = divider_x + 14
+    max_cards = (panel_width - start_x - 80) // (card_width + card_margin)
+
+    for i, trk in enumerate(sorted_secondary[:max_cards]):
+        x1 = start_x + i * (card_width + card_margin)
         x2 = x1 + card_width
 
         color = CLASS_COLORS.get(trk.class_name, CLASS_COLORS["Default"])
         depth_val = track_depths.get(trk.track_id)
         depth_str = f"{depth_val:.1f} m" if depth_val is not None else "--- m"
 
-        # Telemetry Card Container
-        cv2.rectangle(panel, (x1, card_y1), (x2, card_y2), (38, 38, 38), -1)
-        cv2.rectangle(panel, (x1, card_y1), (x2, card_y2), (70, 70, 70), 1)
+        cv2.rectangle(panel, (x1, cipv_y1), (x2, cipv_y2), (38, 38, 38), -1)
+        cv2.rectangle(panel, (x1, cipv_y1), (x2, cipv_y2), (70, 70, 70), 1)
+        cv2.rectangle(panel, (x1, cipv_y1), (x1 + 4, cipv_y2), color, -1)
 
-        # Left Accent Stripe (Class-coded)
-        cv2.rectangle(panel, (x1, card_y1), (x1 + 5, card_y2), color, -1)
-
-        # Line 1: Track ID & Class
-        header_text = f"ID: {trk.track_id} | {trk.class_name}"
         cv2.putText(
             panel,
-            header_text,
-            (x1 + 12, card_y1 + 20),
+            f"ID:{trk.track_id} | {trk.class_name}",
+            (x1 + 10, cipv_y1 + 22),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.40,
-            (230, 230, 230),
+            0.38,
+            (210, 210, 210),
             1,
             cv2.LINE_AA,
         )
-
-        # Line 2: Distance Z
         cv2.putText(
             panel,
             f"Z: {depth_str}",
-            (x1 + 12, card_y1 + 44),
+            (x1 + 10, cipv_y1 + 48),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.50,
+            0.48,
             color,
             1,
             cv2.LINE_AA,
         )
 
-    # Overflow indicator if targets exceed horizontal room
-    remaining = len(sorted_tracks) - max_visible_cards
-    if remaining > 0:
+    # Overflow indicator if extra targets exceed horizontal panel room
+    overflow_count = len(sorted_secondary) - max_cards
+    if overflow_count > 0:
         cv2.putText(
             panel,
-            f"+{remaining} more",
-            (panel_width - 90, 48),
+            f"+{overflow_count} more",
+            (panel_width - 85, 48),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.45,
-            (160, 160, 160),
+            0.42,
+            (140, 140, 140),
             1,
             cv2.LINE_AA,
         )
@@ -200,9 +295,11 @@ def render_stereo_display(
     tracks: Optional[List[TrackedVehicle]] = None,
     track_depths: Optional[Dict[int, float]] = None,
     in_path_track_ids: Optional[Set[int]] = None,
+    cipv: Optional[VehicleSpatialState] = None,
+    cipv_kinematics: Optional[KinematicsData] = None,
 ) -> np.ndarray:
     """
-    Stacks stereo feeds horizontally and attaches the telemetry panel at the bottom[cite: 3].
+    Stacks stereo feeds horizontally and attaches the fixed telemetry panel at the bottom.
     """
     display_left = left_img.copy()
     display_right = right_img.copy()
@@ -250,12 +347,14 @@ def render_stereo_display(
         cv2.LINE_AA,
     )
 
-    # 3. Bottom Telemetry Panel (Sorted by vehicle ID)
+    # 3. Bottom Telemetry Panel with Fixed-Position CIPV Box
     telemetry_panel = render_telemetry_panel(
         panel_width=combined_w,
         tracks=tracks or [],
         track_depths=track_depths or {},
-        panel_height=80,
+        cipv=cipv,
+        cipv_kinematics=cipv_kinematics,
+        panel_height=88,
     )
 
     # 4. Vertical stack: Combined Video Feeds + Bottom Telemetry Panel
@@ -274,7 +373,7 @@ def main():
                         help="Path to calib_cam_to_cam.txt")
     parser.add_argument("--weights", type=str, default=None,
                         help="Path to fine-tuned YOLO weights (e.g. models/best.pt)")
-    parser.add_argument("--conf", type=float, default=0.15,
+    parser.add_argument("--conf", type=float, default=0.1,
                         help="Confidence threshold for vehicle detection (0.10 for ByteTrack)")
     parser.add_argument("--fps", type=float, default=10.0,
                         help="Camera nominal playback FPS")
@@ -310,6 +409,8 @@ def main():
     # StereoDepthEstimator and InLaneRelevanceFilter initialized lazily
     depth_estimator: Optional[StereoDepthEstimator] = None
     relevance_filter: Optional[InLaneRelevanceFilter] = None
+    kinematics_calc = KinematicsCalculator(
+        window_size=6, min_samples=3, max_ttc=12.0)
 
     # Initialize vehicle detector if model weights are provided
     detector = None
@@ -328,6 +429,7 @@ def main():
         print(
             f"[INFO] YOLO Vehicle Detector loaded onto device: {detector.device}")
         print("[INFO] ByteTrack Vehicle Tracker initialized.")
+        print("[INFO] Kinematics Calculator initialized (OLS window=6).")
 
     show_epipolar = True
     delay_ms = int(1000.0 / args.fps)
@@ -343,6 +445,8 @@ def main():
     current_tracks: List[TrackedVehicle] = []
     current_depths: Dict[int, float] = {}
     current_in_path_ids: Set[int] = set()
+    current_cipv: Optional[VehicleSpatialState] = None
+    current_kinematics: Optional[KinematicsData] = None
 
     while True:
         if not paused:
@@ -400,7 +504,7 @@ def main():
                         f"cx={cx_scaled:.2f} px, lane_width=3.60 m"
                     )
 
-                # Perception Pipeline: Detection -> Tracking -> Depth -> In-Path Filter
+                # Perception Pipeline: Detection -> Tracking -> Depth -> In-Path Filter -> Kinematics
                 if detector and tracker:
                     detections = detector.detect(current_processed.left_frame)
                     current_tracks = tracker.update(detections)
@@ -412,21 +516,37 @@ def main():
                             frame_right=current_processed.right_frame,
                         )
                         if relevance_filter:
-                            spatial_states, cipv = relevance_filter.filter_vehicles(
+                            spatial_states, current_cipv = relevance_filter.filter_vehicles(
                                 tracks=current_tracks,
                                 track_depths=current_depths,
                             )
-                            current_in_path_ids = {
-                                cipv.track_id} if cipv is not None else set()
+                            current_in_path_ids = (
+                                {current_cipv.track_id} if current_cipv is not None else set()
+                            )
+                            # Update trajectory history and compute kinematics for CIPV
+                            kinematics_calc.update_trajectories(
+                                spatial_states=spatial_states,
+                                timestamp=current_processed.timestamp,
+                            )
+                            current_kinematics = kinematics_calc.compute_kinematics(
+                                cipv=current_cipv,
+                                timestamp=current_processed.timestamp,
+                            )
                         else:
                             current_in_path_ids = set()
+                            current_cipv = None
+                            current_kinematics = None
                     else:
                         current_depths = {}
                         current_in_path_ids = set()
+                        current_cipv = None
+                        current_kinematics = None
                 else:
                     current_tracks = []
                     current_depths = {}
                     current_in_path_ids = set()
+                    current_cipv = None
+                    current_kinematics = None
 
         if current_processed is not None:
             view = render_stereo_display(
@@ -438,6 +558,8 @@ def main():
                 tracks=current_tracks,
                 track_depths=current_depths,
                 in_path_track_ids=current_in_path_ids,
+                cipv=current_cipv,
+                cipv_kinematics=current_kinematics,
             )
             cv2.imshow("VFCWS - Stereo Depth Estimation & Tracking", view)
 
