@@ -256,7 +256,8 @@ def test_ut_dep_24_non_positive_disparity_bypass(estimator, monkeypatch):
     tracks = [create_track(track_id=5, box=(100, 50, 200, 150))]
 
     monkeypatch.setattr(
-        estimator, "extract_patch_disparity", lambda box, dm: 0.0)
+        estimator, "extract_patch_disparity", lambda *args, **kwargs: 0.0
+    )
 
     depths = estimator.estimate_track_depths(tracks, disp_map)
     assert 5 not in depths

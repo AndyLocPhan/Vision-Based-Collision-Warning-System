@@ -3,7 +3,7 @@ Stereo Depth Estimation Module.
 
 Computes full-frame Semi-Global Block Matching (SGBM) disparity maps
 and estimates robust metric longitudinal distance Z (meters) for tracked
-vehicles via contact-patch filtering and median central tendency.
+vehicles via occlusion-aware contact-patch filtering and adaptive sampling.
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -16,6 +16,7 @@ from src.core.dto import TrackedVehicle
 class StereoDepthEstimator:
     """
     Computes metric distance Z from stereo camera pairs using SGBM disparity.
+    Incorporates foreground occlusion masking to resolve vehicle-in-column depth bleed.
     """
 
     def __init__(
@@ -29,6 +30,7 @@ class StereoDepthEstimator:
         min_valid_pixels: int = 15,
         num_disparities: int = 128,
         block_size: int = 5,
+        occlusion_margin_px: int = 3,
     ) -> None:
         """
         Args:
@@ -41,6 +43,7 @@ class StereoDepthEstimator:
             min_valid_pixels: Minimum number of valid disparity pixels required to accept depth.
             num_disparities: Search range for SGBM (must be divisible by 16).
             block_size: Matched block size for SGBM (odd integer >= 3).
+            occlusion_margin_px: Boundary padding around foreground boxes to reject SGBM disparity bleed.
         """
         if fx <= 0.0:
             raise ValueError(f"Focal length fx must be positive, got {fx}")
@@ -63,6 +66,7 @@ class StereoDepthEstimator:
         self.min_depth = float(min_depth)
         self.max_depth = float(max_depth)
         self.min_valid_pixels = int(min_valid_pixels)
+        self.occlusion_margin_px = int(occlusion_margin_px)
 
         # Precompute focal-baseline product: Z = fB / d
         self._fb_product = self.fx * self.baseline
@@ -120,13 +124,17 @@ class StereoDepthEstimator:
         self,
         box: Tuple[int, int, int, int],
         disparity_map: np.ndarray,
+        occluding_boxes: Optional[List[Tuple[int, int, int, int]]] = None,
     ) -> Optional[float]:
         """
         Extracts representative median disparity from the lower contact patch.
+        If foreground vehicles occlude the contact patch, adaptively samples
+        from the lowest unoccluded visible region of the target vehicle.
 
         Args:
             box: Bounding box tuple (x1, y1, x2, y2).
             disparity_map: Full-frame float32 disparity map (H, W).
+            occluding_boxes: List of foreground bounding boxes that overlap this box.
 
         Returns:
             Median disparity value (px) if valid, otherwise None.
@@ -134,7 +142,6 @@ class StereoDepthEstimator:
         h_img, w_img = disparity_map.shape[:2]
         x1, y1, x2, y2 = box
 
-        # Spatial clamp to image boundary
         clamped_x1 = max(0, min(x1, w_img - 1))
         clamped_x2 = max(0, min(x2, w_img))
         clamped_y1 = max(0, min(y1, h_img - 1))
@@ -145,21 +152,80 @@ class StereoDepthEstimator:
         if box_w <= 0 or box_h <= 0:
             return None
 
-        # Isolate lower contact patch (avoid rear window transparency and sky)
-        patch_y1 = max(clamped_y1, int(
-            clamped_y2 - box_h * self.contact_patch_ratio))
-        patch_y2 = clamped_y2
+        # Create unoccluded visibility mask over the target bounding box
+        visible_mask = np.ones((box_h, box_w), dtype=bool)
 
-        patch = disparity_map[patch_y1:patch_y2, clamped_x1:clamped_x2]
+        if occluding_boxes:
+            for ox1, oy1, ox2, oy2 in occluding_boxes:
+                # Add margin to eliminate disparity bleed from the foreground object
+                pad = self.occlusion_margin_px
+                ix1 = max(clamped_x1, ox1 - pad)
+                iy1 = max(clamped_y1, oy1 - pad)
+                ix2 = min(clamped_x2, ox2 + pad)
+                iy2 = min(clamped_y2, oy2 + pad)
 
-        # Filter untextured regions, negative matches, and background infs
-        valid_mask = (patch > self.min_disparity) & np.isfinite(patch)
-        valid_disp = patch[valid_mask]
+                if ix1 < ix2 and iy1 < iy2:
+                    loc_x1 = ix1 - clamped_x1
+                    loc_x2 = ix2 - clamped_x1
+                    loc_y1 = iy1 - clamped_y1
+                    loc_y2 = iy2 - clamped_y1
+                    visible_mask[loc_y1:loc_y2, loc_x1:loc_x2] = False
 
-        if valid_disp.size < self.min_valid_pixels:
+        # Extract disparity crop corresponding to this bounding box
+        box_disp = disparity_map[clamped_y1:clamped_y2, clamped_x1:clamped_x2]
+
+        # -------------------------------------------------------------
+        # Stage 1: Standard Lower Contact Patch (Nominal Case)
+        # -------------------------------------------------------------
+        patch_local_y1 = max(0, int(box_h * (1.0 - self.contact_patch_ratio)))
+        contact_patch_mask = np.zeros_like(visible_mask)
+        contact_patch_mask[patch_local_y1:, :] = True
+
+        valid_patch_mask = (
+            contact_patch_mask
+            & visible_mask
+            & (box_disp > self.min_disparity)
+            & np.isfinite(box_disp)
+        )
+
+        # If lower contact patch is unobstructed, return its median disparity
+        if np.sum(valid_patch_mask) >= self.min_valid_pixels:
+            return float(np.median(box_disp[valid_patch_mask]))
+
+        # -------------------------------------------------------------
+        # Stage 2: Adaptive Unoccluded Sampling (Occlusion Recovery)
+        # -------------------------------------------------------------
+        # Contact patch is occluded by a lead vehicle. Sample the lowest visible region.
+        unoccluded_valid_mask = (
+            visible_mask
+            & (box_disp > self.min_disparity)
+            & np.isfinite(box_disp)
+        )
+
+        if np.sum(unoccluded_valid_mask) < self.min_valid_pixels:
             return None
 
-        return float(np.median(valid_disp))
+        # Find row indices that contain unoccluded pixels
+        row_has_valid = np.any(unoccluded_valid_mask, axis=1)
+        valid_rows = np.where(row_has_valid)[0]
+
+        if len(valid_rows) == 0:
+            return None
+
+        # Sample from the lower half of available visible rows (closest to pavement)
+        mid_row_idx = int(len(valid_rows) * 0.5)
+        lower_visible_rows = valid_rows[mid_row_idx:]
+
+        sub_mask = np.zeros_like(unoccluded_valid_mask)
+        sub_mask[lower_visible_rows,
+                 :] = unoccluded_valid_mask[lower_visible_rows, :]
+
+        selected_disp = box_disp[sub_mask]
+        if selected_disp.size >= self.min_valid_pixels:
+            return float(np.median(selected_disp))
+
+        # Fallback to all unoccluded pixels if visible region is narrow
+        return float(np.median(box_disp[unoccluded_valid_mask]))
 
     def estimate_track_depths(
         self,
@@ -167,11 +233,12 @@ class StereoDepthEstimator:
         disparity_map: np.ndarray,
     ) -> Dict[int, float]:
         """
-        Computes metric longitudinal distance Z for all active tracked vehicles.
+        Computes metric longitudinal distance Z for all active tracked vehicles,
+        resolving column occlusions dynamically.
 
         Args:
             tracks: Confirmed active tracks from tracker.
-            disparity_map: Precomputed or newly computed full-frame disparity map.
+            disparity_map: Full-frame disparity map.
 
         Returns:
             Dict mapping track_id -> longitudinal distance Z in meters.
@@ -179,7 +246,28 @@ class StereoDepthEstimator:
         depths: Dict[int, float] = {}
 
         for track in tracks:
-            med_disp = self.extract_patch_disparity(track.box, disparity_map)
+            tx1, ty1, tx2, ty2 = track.box
+
+            # Identify any foreground vehicle tracks occluding this track
+            # (Ground plane principle: larger y2 means closer to the camera)
+            occluding_boxes = []
+            for other in tracks:
+                if other.track_id == track.track_id:
+                    continue
+
+                ox1, oy1, ox2, oy2 = other.box
+                # If 'other' has a lower bottom edge, it is in front of 'track'
+                if oy2 > ty2:
+                    # Check for 2D bounding box intersection
+                    if max(tx1, ox1) < min(tx2, ox2) and max(ty1, oy1) < min(ty2, oy2):
+                        occluding_boxes.append((ox1, oy1, ox2, oy2))
+
+            med_disp = self.extract_patch_disparity(
+                track.box,
+                disparity_map,
+                occluding_boxes=occluding_boxes if occluding_boxes else None,
+            )
+
             if med_disp is None or med_disp <= 0.0:
                 continue
 
@@ -205,7 +293,6 @@ class StereoDepthEstimator:
             Tuple of (track_depths dictionary, full disparity map).
         """
         if not tracks:
-            # Return empty mapping and empty disparity placeholder
             empty_disp = np.zeros(frame_left.shape[:2], dtype=np.float32)
             return {}, empty_disp
 
