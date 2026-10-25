@@ -162,7 +162,8 @@ def test_it_kin_03_multiple_vehicles_in_corridor_exclusive_cipv(subsystem):
 
     disp_map = np.zeros((192, 640), dtype=np.float32)
     disp_map[102:120, 280:340] = 15.0  # Car 1 contact patch
-    disp_map[68:80, 290:335] = 8.0     # Car 2 contact patch
+    # Car 2 has full body disparity so unoccluded upper rows (40..56) sample 8.0px
+    disp_map[40:80, 290:335] = 8.0
 
     depths = depth_estimator.estimate_track_depths(t2, disp_map)
     states, cipv = relevance_filter.filter_vehicles(t2, depths)
