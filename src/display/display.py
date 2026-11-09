@@ -1,14 +1,6 @@
 """
 Stereo Frame, Telemetry, and Forward Collision Warning Display Module.
 
-Handles all visual rendering tasks for the VFCWS pipeline:
-  - Horizontal stereo camera frame concatenation and epipolar scanline overlay.
-  - Tracked vehicle bounding boxes with clean red highlighting for in-path vehicles.
-  - Dedicated fixed-position dashboard telemetry panel with CIPV card (featuring Z and Vx)
-    and secondary targets.
-  - Dedicated visual warning banner located in the lower section under the telemetry boxes,
-    keeping camera feeds completely unobstructed.
-  - OpenCV window lifecycle management and user interactive key bindings.
 """
 
 from datetime import datetime, timezone
@@ -202,9 +194,7 @@ def render_telemetry_panel(
     panel_height: int = 126,
 ) -> np.ndarray:
     """
-    Constructs a fixed-layout dashboard panel with:
-      - Top section (y: 7 to 83): Dedicated CIPV card and secondary target cards.
-      - Bottom section (y: 93 to 121): Full-width visual Forward Collision Warning banner.
+    Constructs a dashboard panel
     """
     panel = np.full((panel_height, panel_width, 3), 24, dtype=np.uint8)
 
@@ -447,7 +437,7 @@ def render_stereo_display(
 ) -> np.ndarray:
     """
     Stacks stereo feeds horizontally and attaches the telemetry and warning panel at the bottom.
-    Camera video feeds are kept completely clean of warning banner overlays.
+
     """
     display_left = left_img.copy()
     display_right = right_img.copy()

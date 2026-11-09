@@ -5,7 +5,7 @@ Coordinates:
   - Command-line parsing.
   - Ingestion (StereoFrameLoader, Preprocessor).
   - Perception (YOLO Detector, ByteTrack Vehicle Tracker).
-  - Geometry & Motion (Stereo Depth, In-Lane Relevance Filter, KinematicsCalculator).
+  - Kinematics (Stereo Depth, In-Lane Relevance Filter, KinematicsCalculator).
   - Safety & Policy (TtcDistanceWarningPolicy, RuleBaseWarningEngine).
   - Visual Presentation (StereoDisplay).
 """
