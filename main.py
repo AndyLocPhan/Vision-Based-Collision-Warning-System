@@ -2,10 +2,10 @@
 VFCWS - Forward Collision Warning System Main Pipeline Controller.
 
 Coordinates:
-  - Command-line parsing.
-  - Ingestion (StereoFrameLoader, Preprocessor).
+  - Command-line interface parsing and Configuration Manager initialization.
+  - Ingestion (StereoFrameLoader, StereoFramePreprocessor).
   - Perception (YOLO Detector, ByteTrack Vehicle Tracker).
-  - Kinematics (Stereo Depth, In-Lane Relevance Filter, KinematicsCalculator).
+  - Geometry & Motion (Stereo Depth, In-Lane Relevance Filter, KinematicsCalculator).
   - Safety & Policy (TtcDistanceWarningPolicy, RuleBaseWarningEngine).
   - Visual Presentation (StereoDisplay).
 """
@@ -14,6 +14,7 @@ import argparse
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
+from src.config.config_manager import ConfigManager
 from src.core.dto import (
     CollisionRiskState,
     KinematicsData,
@@ -48,6 +49,12 @@ def parse_arguments() -> argparse.Namespace:
         "--calib", type=str, default=None, help="Path to calib_cam_to_cam.txt"
     )
     parser.add_argument(
+        "--config",
+        type=str,
+        default=None,
+        help="Path to YAML/JSON config file (default: src/config/default_config.yaml)",
+    )
+    parser.add_argument(
         "--weights",
         type=str,
         default=None,
@@ -56,14 +63,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--conf",
         type=float,
-        default=0.10,
-        help="Confidence threshold for vehicle detector (default: 0.10)",
+        default=None,
+        help="Confidence threshold for vehicle detector (overrides config)",
     )
     parser.add_argument(
         "--fps",
         type=float,
-        default=10.0,
-        help="Camera nominal playback FPS (default: 10.0)",
+        default=None,
+        help="Camera nominal playback FPS (overrides config)",
     )
     return parser.parse_args()
 
@@ -82,36 +89,52 @@ def main():
         )
         return
 
-    # Ingestion Subsystem
-    loader = StereoFrameLoader(str(left_path), str(right_path), fps=args.fps)
+    # 1. Initialize Configuration Manager and apply CLI runtime overrides
+    config_mgr = ConfigManager(config_path=args.config)
+    config_mgr.override_with_cli_args(args)
+
+    camera_cfg = config_mgr.camera
+    detector_cfg = config_mgr.detector
+    tracker_cfg = config_mgr.tracker
+    depth_cfg = config_mgr.depth
+    lane_cfg = config_mgr.lane_filter
+    kinematics_cfg = config_mgr.kinematics
+    display_cfg = config_mgr.display
+
+    fps = float(camera_cfg.get("fps", 10.0))
+    weights_path = detector_cfg.get("weights_path")
+    conf_thresh = float(detector_cfg.get("conf_threshold", 0.10))
+
+    # 2. Ingestion Subsystem
+    loader = StereoFrameLoader(str(left_path), str(right_path), fps=fps)
     preprocessor = StereoFramePreprocessor(calib_file_path=args.calib)
 
-    # Resolve optical calibration parameters (fallback to standard KITTI defaults)
+    # Resolve optical calibration parameters (calib file overrides config defaults)
     fx_native = getattr(preprocessor, "fx", None)
     baseline = getattr(preprocessor, "baseline", None)
     if hasattr(preprocessor, "calib_data") and isinstance(preprocessor.calib_data, dict):
         fx_native = fx_native or preprocessor.calib_data.get("fx")
         baseline = baseline or preprocessor.calib_data.get("baseline")
 
-    fx_native = float(
-        fx_native) if fx_native is not None and fx_native > 0 else 718.856
-    baseline = float(
-        baseline) if baseline is not None and baseline > 0 else 0.54
+    fx_native = float(fx_native) if fx_native and fx_native > 0 else float(
+        camera_cfg.get("fx_native", 718.856))
+    baseline = float(baseline) if baseline and baseline > 0 else float(
+        camera_cfg.get("baseline_m", 0.54))
 
-    # Perception Subsystem (Detector & Tracker)
+    # 3. Perception Subsystem (Detector & Tracker)
     detector: Optional[YOLOVehicleDetector] = None
     tracker: Optional[ByteVehicleTracker] = None
 
-    if args.weights:
+    if weights_path:
         detector = YOLOVehicleDetector(
-            weights_path=args.weights,
-            conf_threshold=args.conf,
+            weights_path=weights_path,
+            conf_threshold=conf_thresh,
         )
         tracker = ByteVehicleTracker(
-            high_thresh=0.45,
-            low_thresh=0.10,
-            match_thresh=0.70,
-            max_lost_frames=15,
+            high_thresh=float(tracker_cfg.get("high_thresh", 0.45)),
+            low_thresh=float(tracker_cfg.get("low_thresh", 0.10)),
+            match_thresh=float(tracker_cfg.get("match_thresh", 0.70)),
+            max_lost_frames=int(tracker_cfg.get("max_lost_frames", 15)),
         )
         print(
             f"[INFO] YOLO Vehicle Detector loaded onto device: {detector.device}")
@@ -121,18 +144,29 @@ def main():
     depth_estimator: Optional[StereoDepthEstimator] = None
     relevance_filter: Optional[InLaneRelevanceFilter] = None
 
-    # Motion Estimation, Risk Policy, and Warning Engine with native default parameters
-    kinematics_calc = KinematicsCalculator()
-    warning_policy = TtcDistanceWarningPolicy()
-    warning_engine = RuleBaseWarningEngine()
+    # 4. Motion Estimation, Risk Policy, and Warning Engine
+    kinematics_calc = KinematicsCalculator(
+        window_size=int(kinematics_cfg.get("window_size", 6)),
+        min_samples=int(kinematics_cfg.get("min_samples", 3)),
+        max_ttc=float(kinematics_cfg.get("max_ttc", 12.0)),
+        max_jump_m=float(kinematics_cfg.get("max_jump_m", 2.5)),
+        closing_thresh_mps=float(
+            kinematics_cfg.get("closing_thresh_mps", 0.15)),
+    )
+    warning_policy = TtcDistanceWarningPolicy(config_mgr.get_policy_config())
+    warning_engine = RuleBaseWarningEngine(
+        config_mgr.get_warning_engine_config())
 
-    # Visual Display Manager
-    display = StereoDisplay("VFCWS - Forward Collision Warning System")
-    delay_ms = int(1000.0 / args.fps)
+    # 5. Visual Display Manager
+    window_name = display_cfg.get(
+        "window_name", "VFCWS - Forward Collision Warning System")
+    display = StereoDisplay(window_name=window_name)
+    display.show_epipolar = bool(display_cfg.get("show_epipolar", False))
+    delay_ms = int(1000.0 / fps)
 
     print("\n--- VFCWS Playback Controls ---")
     print("  [Space] : Pause / Resume")
-    print("  [E]     : Toggle horizontal epipolar scanline grid")
+    print("  [E]     : Toggle horizontal epipolar scanlines")
     print("  [Q/ESC] : Exit system")
     print("--------------------------------\n")
 
@@ -158,19 +192,20 @@ def main():
                 # Dynamic scaling to match processed frame resolution
                 if depth_estimator is None:
                     current_w = float(current_processed.left_frame.shape[1])
-                    native_w = 1242.0
-                    scale_x = current_w / native_w
+                    ref_w = float(camera_cfg.get("reference_width", 1242.0))
+                    scale_x = current_w / ref_w
                     fx_scaled = fx_native * scale_x
 
                     depth_estimator = StereoDepthEstimator(
                         fx=fx_scaled,
                         baseline=baseline,
-                        contact_patch_ratio=0.30,
-                        min_depth=1.5,
-                        max_depth=80.0,
+                        contact_patch_ratio=float(
+                            depth_cfg.get("contact_patch_ratio", 0.30)),
+                        min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
+                        max_depth=float(depth_cfg.get("max_depth_m", 80.0)),
                     )
 
-                    cx_native = 607.1928
+                    cx_native = float(camera_cfg.get("cx_native", 607.1928))
                     if hasattr(preprocessor, "calib_data") and isinstance(
                         preprocessor.calib_data, dict
                     ):
@@ -186,10 +221,11 @@ def main():
                     relevance_filter = InLaneRelevanceFilter(
                         fx=fx_scaled,
                         cx=cx_scaled,
-                        lane_width=3.60,
-                        lateral_offset=0.0,
-                        min_depth=1.5,
-                        max_depth=80.0,
+                        lane_width=float(lane_cfg.get("lane_width_m", 3.60)),
+                        lateral_offset=float(
+                            lane_cfg.get("lateral_offset_m", 0.0)),
+                        min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
+                        max_depth=float(depth_cfg.get("max_depth_m", 80.0)),
                     )
                     print(
                         f"[INFO] Pipeline geometry configured: fx={fx_scaled:.1f}px, "
