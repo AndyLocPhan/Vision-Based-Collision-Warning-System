@@ -1,0 +1,55 @@
+# =====================================================================
+# VFCWS - Forward Collision Warning System Default Configuration
+# =====================================================================
+
+camera:
+  fps: 10.0
+  fx_native: 718.856
+  cx_native: 607.1928
+  baseline_m: 0.54
+  reference_width: 1242.0
+
+detector:
+  weights_path: null # e.g., "models/best.pt"
+  conf_threshold: 0.10
+
+tracker:
+  high_thresh: 0.45
+  low_thresh: 0.10
+  match_thresh: 0.70
+  max_lost_frames: 15
+
+depth:
+  contact_patch_ratio: 0.30
+  min_depth_m: 1.5
+  max_depth_m: 80.0
+
+lane_filter:
+  lane_width_m: 3.60
+  lateral_offset_m: 0.0
+
+kinematics:
+  window_size: 6
+  min_samples: 3
+  max_ttc: 12.0
+  max_jump_m: 2.5
+  closing_thresh_mps: 0.15
+
+policy:
+  ttc_high_s: 5.0
+  ttc_medium_s: 7.0
+  ttc_low_s: 10.0
+  dist_high_m: 10.0
+  dist_medium_m: 15.0
+  dist_low_m: 20.0
+  closing_threshold_mps: 0.15
+
+warning_engine:
+  min_activation_frames: 2
+  min_deescalation_frames: 2
+  hold_duration_sec: 0.50
+  enable_audio_alerts: true
+
+display:
+  window_name: "VFCWS - Forward Collision Warning System"
+  show_epipolar: false
