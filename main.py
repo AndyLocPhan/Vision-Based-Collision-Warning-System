@@ -7,6 +7,7 @@ Coordinates:
   - Perception (YOLO Detector, ByteTrack Vehicle Tracker).
   - Geometry & Motion (Stereo Depth, In-Lane Relevance Filter, KinematicsCalculator).
   - Safety & Policy (TtcDistanceWarningPolicy, RuleBaseWarningEngine).
+  - Warning Event Logging (WarningEventLogger).
   - Visual Presentation (StereoDisplay).
 """
 
@@ -31,6 +32,7 @@ from src.kinematics.kinematicsCalculator import KinematicsCalculator
 from src.perception.detector import YOLOVehicleDetector
 from src.perception.tracker import ByteVehicleTracker
 from src.warning.engine import RuleBaseWarningEngine
+from src.display.logger import WarningEventLogger
 from src.warning.ttc_policy import TtcDistanceWarningPolicy
 
 
@@ -117,9 +119,11 @@ def main():
         baseline = baseline or preprocessor.calib_data.get("baseline")
 
     fx_native = float(fx_native) if fx_native and fx_native > 0 else float(
-        camera_cfg.get("fx_native", 718.856))
+        camera_cfg.get("fx_native", 718.856)
+    )
     baseline = float(baseline) if baseline and baseline > 0 else float(
-        camera_cfg.get("baseline_m", 0.54))
+        camera_cfg.get("baseline_m", 0.54)
+    )
 
     # 3. Perception Subsystem (Detector & Tracker)
     detector: Optional[YOLOVehicleDetector] = None
@@ -157,9 +161,22 @@ def main():
     warning_engine = RuleBaseWarningEngine(
         config_mgr.get_warning_engine_config())
 
-    # 5. Visual Display Manager
+    # 5. Warning Event Logger
+    # Derive dataset identifier from the folder structure (e.g. '2011_09_26_drive_0005_sync')
+    dataset_name = (
+        left_path.parent.name
+        if left_path.name.startswith("image")
+        else left_path.name
+    )
+    warning_logger = WarningEventLogger(
+        dataset_name=dataset_name,
+        transitions_only=True,
+    )
+
+    # 6. Visual Display Manager
     window_name = display_cfg.get(
-        "window_name", "VFCWS - Forward Collision Warning System")
+        "window_name", "VFCWS - Forward Collision Warning System"
+    )
     display = StereoDisplay(window_name=window_name)
     display.show_epipolar = bool(display_cfg.get("show_epipolar", False))
     delay_ms = int(1000.0 / fps)
@@ -178,126 +195,146 @@ def main():
     current_kinematics: Optional[KinematicsData] = None
     current_warning: Optional[WarningEvent] = None
 
-    # Main Pipeline Execution Loop
-    while True:
-        if not display.paused:
-            raw_pair = loader.get_next_frame()
-            if raw_pair is None:
-                print("[INFO] Stream exhausted.")
-                break
+    try:
+        # Main Pipeline Execution Loop
+        while True:
+            if not display.paused:
+                raw_pair = loader.get_next_frame()
+                if raw_pair is None:
+                    print("[INFO] Stream exhausted.")
+                    break
 
-            current_processed = preprocessor.process_pair(raw_pair)
+                current_processed = preprocessor.process_pair(raw_pair)
 
-            if current_processed.is_valid:
-                # Dynamic scaling to match processed frame resolution
-                if depth_estimator is None:
-                    current_w = float(current_processed.left_frame.shape[1])
-                    ref_w = float(camera_cfg.get("reference_width", 1242.0))
-                    scale_x = current_w / ref_w
-                    fx_scaled = fx_native * scale_x
+                if current_processed.is_valid:
+                    # Dynamic scaling to match processed frame resolution
+                    if depth_estimator is None:
+                        current_w = float(
+                            current_processed.left_frame.shape[1])
+                        ref_w = float(camera_cfg.get(
+                            "reference_width", 1242.0))
+                        scale_x = current_w / ref_w
+                        fx_scaled = fx_native * scale_x
 
-                    depth_estimator = StereoDepthEstimator(
-                        fx=fx_scaled,
-                        baseline=baseline,
-                        contact_patch_ratio=float(
-                            depth_cfg.get("contact_patch_ratio", 0.30)),
-                        min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
-                        max_depth=float(depth_cfg.get("max_depth_m", 80.0)),
-                    )
+                        depth_estimator = StereoDepthEstimator(
+                            fx=fx_scaled,
+                            baseline=baseline,
+                            contact_patch_ratio=float(
+                                depth_cfg.get("contact_patch_ratio", 0.30)
+                            ),
+                            min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
+                            max_depth=float(
+                                depth_cfg.get("max_depth_m", 80.0)),
+                        )
 
-                    cx_native = float(camera_cfg.get("cx_native", 607.1928))
-                    if hasattr(preprocessor, "calib_data") and isinstance(
-                        preprocessor.calib_data, dict
-                    ):
-                        p2 = preprocessor.calib_data.get("P2")
-                        if p2 is not None and hasattr(p2, "shape") and p2.shape == (3, 4):
-                            cx_native = float(p2[0, 2])
-                        elif "cx" in preprocessor.calib_data:
-                            cx_native = float(preprocessor.calib_data["cx"])
-                    elif hasattr(preprocessor, "cx"):
-                        cx_native = float(preprocessor.cx)
+                        cx_native = float(
+                            camera_cfg.get("cx_native", 607.1928))
+                        if hasattr(preprocessor, "calib_data") and isinstance(
+                            preprocessor.calib_data, dict
+                        ):
+                            p2 = preprocessor.calib_data.get("P2")
+                            if p2 is not None and hasattr(p2, "shape") and p2.shape == (3, 4):
+                                cx_native = float(p2[0, 2])
+                            elif "cx" in preprocessor.calib_data:
+                                cx_native = float(
+                                    preprocessor.calib_data["cx"])
+                        elif hasattr(preprocessor, "cx"):
+                            cx_native = float(preprocessor.cx)
 
-                    cx_scaled = cx_native * scale_x
-                    relevance_filter = InLaneRelevanceFilter(
-                        fx=fx_scaled,
-                        cx=cx_scaled,
-                        lane_width=float(lane_cfg.get("lane_width_m", 3.60)),
-                        lateral_offset=float(
-                            lane_cfg.get("lateral_offset_m", 0.0)),
-                        min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
-                        max_depth=float(depth_cfg.get("max_depth_m", 80.0)),
-                    )
-                    print(
-                        f"[INFO] Pipeline geometry configured: fx={fx_scaled:.1f}px, "
-                        f"cx={cx_scaled:.1f}px, baseline={baseline:.3f}m"
-                    )
+                        cx_scaled = cx_native * scale_x
+                        relevance_filter = InLaneRelevanceFilter(
+                            fx=fx_scaled,
+                            cx=cx_scaled,
+                            lane_width=float(
+                                lane_cfg.get("lane_width_m", 3.60)),
+                            lateral_offset=float(
+                                lane_cfg.get("lateral_offset_m", 0.0)),
+                            min_depth=float(depth_cfg.get("min_depth_m", 1.5)),
+                            max_depth=float(
+                                depth_cfg.get("max_depth_m", 80.0)),
+                        )
+                        print(
+                            f"[INFO] Pipeline geometry configured: fx={fx_scaled:.1f}px, "
+                            f"cx={cx_scaled:.1f}px, baseline={baseline:.3f}m"
+                        )
 
-                # Perception -> Tracking -> Depth -> In-Path Filtering -> Kinematics -> Risk -> Warning
-                if detector and tracker and depth_estimator and relevance_filter:
-                    detections = detector.detect(current_processed.left_frame)
-                    current_tracks = tracker.update(detections)
+                    # Perception -> Tracking -> Depth -> In-Path Filtering -> Kinematics -> Risk -> Warning
+                    if detector and tracker and depth_estimator and relevance_filter:
+                        detections = detector.detect(
+                            current_processed.left_frame)
+                        current_tracks = tracker.update(detections)
 
-                    current_depths, _ = depth_estimator.process_frame(
-                        tracks=current_tracks,
-                        frame_left=current_processed.left_frame,
-                        frame_right=current_processed.right_frame,
-                    )
+                        current_depths, _ = depth_estimator.process_frame(
+                            tracks=current_tracks,
+                            frame_left=current_processed.left_frame,
+                            frame_right=current_processed.right_frame,
+                        )
 
-                    spatial_states, current_cipv = relevance_filter.filter_vehicles(
-                        tracks=current_tracks,
-                        track_depths=current_depths,
-                    )
-                    current_in_path_ids = (
-                        {current_cipv.track_id} if current_cipv is not None else set()
-                    )
+                        spatial_states, current_cipv = relevance_filter.filter_vehicles(
+                            tracks=current_tracks,
+                            track_depths=current_depths,
+                        )
+                        current_in_path_ids = (
+                            {current_cipv.track_id} if current_cipv is not None else set()
+                        )
 
-                    # Kinematics Motion Estimation & TTC
-                    kinematics_calc.update_trajectories(
-                        spatial_states=spatial_states,
-                        timestamp=current_processed.timestamp,
-                    )
-                    current_kinematics = kinematics_calc.compute_kinematics(
-                        cipv=current_cipv,
-                        timestamp=current_processed.timestamp,
-                    )
+                        # Kinematics Motion Estimation & TTC
+                        kinematics_calc.update_trajectories(
+                            spatial_states=spatial_states,
+                            timestamp=current_processed.timestamp,
+                        )
+                        current_kinematics = kinematics_calc.compute_kinematics(
+                            cipv=current_cipv,
+                            timestamp=current_processed.timestamp,
+                        )
 
-                    # Collision Risk Assessment & Warning Engine FSM
-                    risk_state: CollisionRiskState = warning_policy.evaluate_risk(
-                        kinematics=current_kinematics,
-                        timestamp=current_processed.timestamp,
-                    )
-                    current_warning = warning_engine.process_risk_state(
-                        risk_state=risk_state,
-                        timestamp=current_processed.timestamp,
-                    )
-                else:
-                    current_tracks = []
-                    current_depths = {}
-                    current_in_path_ids = set()
-                    current_cipv = None
-                    current_kinematics = None
-                    current_warning = None
+                        # Collision Risk Assessment & Warning Engine FSM
+                        risk_state: CollisionRiskState = warning_policy.evaluate_risk(
+                            kinematics=current_kinematics,
+                            timestamp=current_processed.timestamp,
+                        )
+                        current_warning = warning_engine.process_risk_state(
+                            risk_state=risk_state,
+                            timestamp=current_processed.timestamp,
+                        )
+                    else:
+                        current_tracks = []
+                        current_depths = {}
+                        current_in_path_ids = set()
+                        current_cipv = None
+                        current_kinematics = None
+                        current_warning = None
 
-        # Display Rendering Cycle
-        if current_processed is not None:
-            view = display.render(
-                left_img=current_processed.left_frame,
-                right_img=current_processed.right_frame,
-                frame_id=current_processed.frame_id,
-                timestamp=current_processed.timestamp,
-                tracks=current_tracks,
-                track_depths=current_depths,
-                in_path_track_ids=current_in_path_ids,
-                cipv=current_cipv,
-                cipv_kinematics=current_kinematics,
-                warning_event=current_warning,
-            )
+                    # Log Warning Event transitions to CSV
+                    if current_warning is not None:
+                        warning_logger.log_event(
+                            event=current_warning,
+                            frame_id=current_processed.frame_id,
+                        )
 
-            should_continue = display.show(view, delay_ms=delay_ms)
-            if not should_continue:
-                break
+            # Display Rendering Cycle
+            if current_processed is not None:
+                view = display.render(
+                    left_img=current_processed.left_frame,
+                    right_img=current_processed.right_frame,
+                    frame_id=current_processed.frame_id,
+                    timestamp=current_processed.timestamp,
+                    tracks=current_tracks,
+                    track_depths=current_depths,
+                    in_path_track_ids=current_in_path_ids,
+                    cipv=current_cipv,
+                    cipv_kinematics=current_kinematics,
+                    warning_event=current_warning,
+                )
 
-    display.close()
+                should_continue = display.show(view, delay_ms=delay_ms)
+                if not should_continue:
+                    break
+
+    finally:
+        # Guarantee flushing and clean closure of event logs and OpenCV windows
+        warning_logger.close()
+        display.close()
 
 
 if __name__ == "__main__":
