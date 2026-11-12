@@ -84,7 +84,7 @@ def sample_config_dict() -> Dict[str, Any]:
 
 def test_UT_CFG_01_default_configuration_resolution() -> None:
     """
-    UT-CFG-01: Initialize ConfigManager without specifying a config_path argument. 
+    UT-CFG-01: Initialize ConfigManager without specifying a config_path argument.
 
     """
     cfg = ConfigManager()
@@ -147,7 +147,7 @@ def test_UT_CFG_03_file_non_existence_error_handling(tmp_path: Path) -> None:
 
 def test_UT_CFG_04_unsupported_file_extension_rejection(tmp_path: Path) -> None:
     """
-    UT-CFG-04: Initialize ConfigManager with an unsupported file extension. 
+    UT-CFG-04: Initialize ConfigManager with an unsupported file extension.
     """
     unsupported_file = tmp_path / "test_config.xml"
     unsupported_file.write_text(
