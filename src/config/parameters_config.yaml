@@ -10,7 +10,7 @@ camera:
   reference_width: 1242.0
 
 detector:
-  weights_path: null # e.g., "models/best.pt"
+  weights_path: "models/yolo_weights_2.pt"
   conf_threshold: 0.10
 
 tracker:
