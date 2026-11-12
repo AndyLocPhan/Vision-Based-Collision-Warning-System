@@ -104,8 +104,7 @@ def test_UT_CFG_01_default_configuration_resolution() -> None:
 
 def test_UT_CFG_02_alternative_json_configuration_ingestion(tmp_path: Path) -> None:
     """
-    UT-CFG-02: Initialize ConfigManager with a valid JSON configuration file. 
-
+    UT-CFG-02: Initialize ConfigManager with a valid JSON configuration file.
     """
     json_data = {
         "camera": {"fps": 15.0},
@@ -164,7 +163,7 @@ def test_UT_CFG_04_unsupported_file_extension_rejection(tmp_path: Path) -> None:
 
 def test_UT_CFG_05_invalid_root_mapping_rejection(tmp_path: Path) -> None:
     """
-    UT-CFG-05: Initialize ConfigManager with a file whose root structure is a list instead of a key-value mapping. 
+    UT-CFG-05: Initialize ConfigManager with a file whose root structure is a list instead of a key-value mapping
     """
     invalid_file = tmp_path / "invalid_root.yaml"
     with open(invalid_file, "w", encoding="utf-8") as f:
@@ -180,7 +179,7 @@ def test_UT_CFG_05_invalid_root_mapping_rejection(tmp_path: Path) -> None:
 
 def test_UT_CFG_06_subsystem_properties_access_and_fallback(tmp_path: Path) -> None:
     """
-    UT-CFG-06: Access subsystem properties on populated and sparse configuration dictionaries. 
+    UT-CFG-06: Access subsystem properties on populated and sparse configuration dictionaries.
 
     """
     sparse_data = {
@@ -298,7 +297,6 @@ def test_UT_CFG_09_runtime_cli_argument_overrides(
 ) -> None:
     """
     UT-CFG-09: Apply command-line argument overrides via override_with_cli_args().
-
     """
     base_file = tmp_path / "base_config.yaml"
     with open(base_file, "w", encoding="utf-8") as f:
