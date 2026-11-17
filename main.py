@@ -87,6 +87,15 @@ def main():
         )
         return
 
+    if args.calib is not None:
+        calib_path = Path(args.calib)
+        if not calib_path.exists() or not calib_path.is_file():
+            print(
+                f"[ERROR] Calibration file not found.\n"
+                f"  Calib: {calib_path.resolve()}"
+            )
+            return
+
     # 1. Initialize Configuration Manager from YAML/JSON config file
     config_mgr = ConfigManager(config_path=args.config)
 
