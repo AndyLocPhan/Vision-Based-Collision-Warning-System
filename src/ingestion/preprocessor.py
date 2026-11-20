@@ -21,6 +21,10 @@ class StereoFramePreprocessor:
                 "calib_file_path must be provided and cannot be empty.")
         self.left_maps: Optional[Tuple[np.ndarray, np.ndarray]] = None
         self.right_maps: Optional[Tuple[np.ndarray, np.ndarray]] = None
+        self.calib_data: Dict[str, np.ndarray] = {}
+        self.fx: Optional[float] = None
+        self.cx: Optional[float] = None
+        self.baseline: Optional[float] = None
 
         if calib_file_path:
             self._init_rectification(calib_file_path)

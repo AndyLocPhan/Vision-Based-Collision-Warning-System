@@ -307,9 +307,12 @@ def test_UT_MAIN_06_calibration_override_and_resolution_scaling(
 ) -> None:
     """
     UT-MAIN-06 Expected Behaviors:
-      - Calibration file values (fx, baseline, P2[0, 2]) override config defaults.
-      - fx and cx scale proportionally when frame width differs from reference_width.
-      - Falls back to YAML fx_native, cx_native, and baseline_m when calibration data is absent.
+      - Calibration file values (fx, baseline, P2[0, 2]) override config
+        defaults at startup.
+      - fx and cx scale proportionally from reference_width (1242.0 px) to
+        StereoFramePreprocessor.TARGET_SIZE[0] (640.0 px).
+      - Falls back to YAML fx_native, cx_native, and baseline_m when
+        calibration attributes are absent.
     """
     left_dir, right_dir = stereo_dirs
     calib_file = tmp_path / "calib.txt"
@@ -322,45 +325,36 @@ def test_UT_MAIN_06_calibration_override_and_resolution_scaling(
         config="parameters_config.yaml",
     )
 
-    # Frame width = 621 px (0.5x of reference_width = 1242.0 px)
-    processed_frame = SimpleNamespace(
-        is_valid=True,
-        frame_id=1,
-        timestamp=100.0,
-        left_frame=np.zeros((188, 621, 3), dtype=np.uint8),
-        right_frame=np.zeros((188, 621, 3), dtype=np.uint8),
-    )
-
     mock_loader = MagicMock()
-    mock_loader.get_next_frame.side_effect = [MagicMock(), None]
+    mock_loader.get_next_frame.return_value = None
 
-    # Case A: Calibration file provides fx=720.0, baseline=0.50, P2 cx=600.0
+    # Case A: Calibration file provides fx=700.0, baseline=0.50, P2 cx=500.0
     p2_matrix = np.zeros((3, 4), dtype=np.float64)
     p2_matrix[0, 2] = 500.0
     mock_preproc_calib = MagicMock()
     mock_preproc_calib.fx = 700.0
     mock_preproc_calib.baseline = 0.50
     mock_preproc_calib.calib_data = {"P2": p2_matrix}
-    mock_preproc_calib.process_pair.return_value = processed_frame
 
-    mock_depth_inst = MagicMock()
-    mock_depth_inst.process_frame.return_value = ({}, {})
-    mock_filter_inst = MagicMock()
-    mock_filter_inst.filter_vehicles.return_value = ([], None)
     mock_display = MagicMock(paused=False)
-    mock_display.show.return_value = True
+    scale_x = 640.0 / 1242.0
 
     with (
         patch.object(app_main, "parse_arguments", return_value=mock_args),
-        patch.object(app_main, "ConfigManager",
-                     return_value=mock_config_manager),
+        patch.object(
+            app_main, "ConfigManager", return_value=mock_config_manager
+        ),
         patch.object(app_main, "StereoFrameLoader", return_value=mock_loader),
-        patch.object(app_main, "StereoFramePreprocessor",
-                     return_value=mock_preproc_calib),
+        patch.object(
+            app_main,
+            "StereoFramePreprocessor",
+            return_value=mock_preproc_calib,
+            TARGET_SIZE=(640, 192),
+        ),
         patch.object(app_main, "YOLOVehicleDetector"),
         patch.object(app_main, "ByteVehicleTracker"),
-        patch.object(app_main, "StereoDepthEstimator", return_value=mock_depth_inst) as mock_depth_cls,
-        patch.object(app_main, "InLaneRelevanceFilter", return_value=mock_filter_inst) as mock_filter_cls,
+        patch.object(app_main, "StereoDepthEstimator") as mock_depth_cls,
+        patch.object(app_main, "InLaneRelevanceFilter") as mock_filter_cls,
         patch.object(app_main, "KinematicsCalculator"),
         patch.object(app_main, "TtcDistanceWarningPolicy"),
         patch.object(app_main, "RuleBaseWarningEngine"),
@@ -370,44 +364,51 @@ def test_UT_MAIN_06_calibration_override_and_resolution_scaling(
         app_main.main()
 
     mock_depth_cls.assert_called_once_with(
-        fx=350.0,  # 700.0 * 0.5
+        fx=pytest.approx(700.0 * scale_x),
         baseline=0.50,
         contact_patch_ratio=0.30,
         min_depth=1.5,
         max_depth=80.0,
     )
     mock_filter_cls.assert_called_once_with(
-        fx=350.0,  # 700.0 * 0.5
-        cx=250.0,  # 500.0 * 0.5
+        fx=pytest.approx(700.0 * scale_x),
+        cx=pytest.approx(500.0 * scale_x),
         lane_width=3.60,
         lateral_offset=0.0,
         min_depth=1.5,
         max_depth=80.0,
     )
 
-    # Case B: No calibration file -> fallback to config values (fx=718.856, cx=607.1928, baseline=0.54)
+    # Case B: No calibration attributes -> fallback to YAML config values
     mock_args_no_calib = SimpleNamespace(
         left=str(left_dir),
         right=str(right_dir),
         calib=None,
         config="parameters_config.yaml",
     )
-    mock_loader.get_next_frame.side_effect = [MagicMock(), None]
+    mock_loader.get_next_frame.return_value = None
     mock_preproc_none = MagicMock(spec=["process_pair"])
-    mock_preproc_none.process_pair.return_value = processed_frame
 
     with (
-        patch.object(app_main, "parse_arguments",
-                     return_value=mock_args_no_calib),
-        patch.object(app_main, "ConfigManager",
-                     return_value=mock_config_manager),
+        patch.object(
+            app_main, "parse_arguments", return_value=mock_args_no_calib
+        ),
+        patch.object(
+            app_main, "ConfigManager", return_value=mock_config_manager
+        ),
         patch.object(app_main, "StereoFrameLoader", return_value=mock_loader),
-        patch.object(app_main, "StereoFramePreprocessor",
-                     return_value=mock_preproc_none),
+        patch.object(
+            app_main,
+            "StereoFramePreprocessor",
+            return_value=mock_preproc_none,
+            TARGET_SIZE=(640, 192),
+        ),
         patch.object(app_main, "YOLOVehicleDetector"),
         patch.object(app_main, "ByteVehicleTracker"),
-        patch.object(app_main, "StereoDepthEstimator", return_value=mock_depth_inst) as mock_depth_fallback,
-        patch.object(app_main, "InLaneRelevanceFilter", return_value=mock_filter_inst) as mock_filter_fallback,
+        patch.object(app_main, "StereoDepthEstimator") as mock_depth_fallback,
+        patch.object(
+            app_main, "InLaneRelevanceFilter"
+        ) as mock_filter_fallback,
         patch.object(app_main, "KinematicsCalculator"),
         patch.object(app_main, "TtcDistanceWarningPolicy"),
         patch.object(app_main, "RuleBaseWarningEngine"),
@@ -417,10 +418,12 @@ def test_UT_MAIN_06_calibration_override_and_resolution_scaling(
         app_main.main()
 
     assert mock_depth_fallback.call_args.kwargs["fx"] == pytest.approx(
-        718.856 * 0.5)
+        718.856 * scale_x
+    )
     assert mock_depth_fallback.call_args.kwargs["baseline"] == 0.54
     assert mock_filter_fallback.call_args.kwargs["cx"] == pytest.approx(
-        607.1928 * 0.5)
+        607.1928 * scale_x
+    )
 
 
 def test_UT_MAIN_07_single_frame_end_to_end_pipeline_orchestration(
@@ -552,18 +555,17 @@ def test_UT_MAIN_07_single_frame_end_to_end_pipeline_orchestration(
     mock_display.close.assert_called_once()
 
 
-def test_UT_MAIN_08_null_weights_graceful_fallback(
+def test_UT_MAIN_08_missing_or_blank_weights_raises_value_error(
     stereo_dirs: tuple[Path, Path], mock_config_manager: MagicMock
 ) -> None:
     """
     UT-MAIN-08 Expected Behaviors:
-      - Skips detector and tracker instantiation when detector.weights_path is None.
-      - Renders clear-corridor frame with empty tracks/depths and None CIPV/warning.
+      - Raises ValueError at startup when detector.weights_path is None or
+        blank whitespace.
+      - Fails fast before instantiating StereoFrameLoader or
+        YOLOVehicleDetector.
     """
     left_dir, right_dir = stereo_dirs
-    mock_config_manager.detector = {
-        "weights_path": None, "conf_threshold": 0.10}
-
     mock_args = SimpleNamespace(
         left=str(left_dir),
         right=str(right_dir),
@@ -571,60 +573,28 @@ def test_UT_MAIN_08_null_weights_graceful_fallback(
         config="parameters_config.yaml",
     )
 
-    left_img = np.zeros((375, 1242, 3), dtype=np.uint8)
-    right_img = np.zeros((375, 1242, 3), dtype=np.uint8)
-    processed_frame = SimpleNamespace(
-        is_valid=True,
-        frame_id=1,
-        timestamp=10.0,
-        left_frame=left_img,
-        right_frame=right_img,
-    )
+    for invalid_weights in (None, "", "   "):
+        mock_config_manager.detector = {
+            "weights_path": invalid_weights,
+            "conf_threshold": 0.10,
+        }
 
-    mock_loader = MagicMock()
-    mock_loader.get_next_frame.side_effect = [MagicMock(), None]
-    mock_preproc = MagicMock(spec=["process_pair"])
-    mock_preproc.process_pair.return_value = processed_frame
-    mock_logger = MagicMock()
-    mock_display = MagicMock(paused=False)
-    mock_display.show.return_value = True
+        with (
+            patch.object(app_main, "parse_arguments", return_value=mock_args),
+            patch.object(
+                app_main, "ConfigManager", return_value=mock_config_manager
+            ),
+            patch.object(app_main, "StereoFrameLoader") as mock_loader_cls,
+            patch.object(app_main, "YOLOVehicleDetector") as mock_det_cls,
+            pytest.raises(
+                ValueError,
+                match="Missing required 'detector.weights_path'",
+            ),
+        ):
+            app_main.main()
 
-    with (
-        patch.object(app_main, "parse_arguments", return_value=mock_args),
-        patch.object(app_main, "ConfigManager",
-                     return_value=mock_config_manager),
-        patch.object(app_main, "StereoFrameLoader", return_value=mock_loader),
-        patch.object(app_main, "StereoFramePreprocessor",
-                     return_value=mock_preproc),
-        patch.object(app_main, "YOLOVehicleDetector") as mock_det_cls,
-        patch.object(app_main, "ByteVehicleTracker") as mock_trk_cls,
-        patch.object(app_main, "StereoDepthEstimator"),
-        patch.object(app_main, "InLaneRelevanceFilter"),
-        patch.object(app_main, "KinematicsCalculator"),
-        patch.object(app_main, "TtcDistanceWarningPolicy"),
-        patch.object(app_main, "RuleBaseWarningEngine"),
-        patch.object(app_main, "WarningEventLogger", return_value=mock_logger),
-        patch.object(app_main, "StereoDisplay", return_value=mock_display),
-    ):
-        app_main.main()
-
-    mock_det_cls.assert_not_called()
-    mock_trk_cls.assert_not_called()
-    mock_logger.log_event.assert_not_called()
-    mock_display.render.assert_called_once_with(
-        left_img=left_img,
-        right_img=right_img,
-        frame_id=1,
-        timestamp=10.0,
-        tracks=[],
-        track_depths={},
-        in_path_track_ids=set(),
-        cipv=None,
-        cipv_kinematics=None,
-        warning_event=None,
-    )
-    mock_logger.close.assert_called_once()
-    mock_display.close.assert_called_once()
+        mock_loader_cls.assert_not_called()
+        mock_det_cls.assert_not_called()
 
 
 def test_UT_MAIN_09_playback_pause_hold_and_user_exit(
@@ -632,14 +602,13 @@ def test_UT_MAIN_09_playback_pause_hold_and_user_exit(
 ) -> None:
     """
     UT-MAIN-09 Expected Behaviors:
-      - Does not fetch new frames from loader while display.paused is True.
+      - Does not fetch new frames or invoke detector while display.paused is
+        True.
       - Re-renders the last processed frame during pause.
-      - Terminates main loop immediately when display.show() returns False and closes resources.
+      - Terminates main loop immediately when display.show() returns False and
+        closes resources.
     """
     left_dir, right_dir = stereo_dirs
-    mock_config_manager.detector = {
-        "weights_path": None, "conf_threshold": 0.10}
-
     mock_args = SimpleNamespace(
         left=str(left_dir),
         right=str(right_dir),
@@ -651,14 +620,23 @@ def test_UT_MAIN_09_playback_pause_hold_and_user_exit(
         is_valid=True,
         frame_id=5,
         timestamp=50.0,
-        left_frame=np.zeros((375, 1242, 3), dtype=np.uint8),
-        right_frame=np.zeros((375, 1242, 3), dtype=np.uint8),
+        left_frame=np.zeros((192, 640, 3), dtype=np.uint8),
+        right_frame=np.zeros((192, 640, 3), dtype=np.uint8),
     )
 
     mock_loader = MagicMock()
     mock_loader.get_next_frame.return_value = MagicMock()
     mock_preproc = MagicMock(spec=["process_pair"])
     mock_preproc.process_pair.return_value = processed_frame
+
+    mock_det = MagicMock()
+    mock_det.detect.return_value = []
+    mock_trk = MagicMock()
+    mock_trk.update.return_value = []
+    mock_depth = MagicMock()
+    mock_depth.process_frame.return_value = ({}, {})
+    mock_filter = MagicMock()
+    mock_filter.filter_vehicles.return_value = ([], None)
 
     mock_logger = MagicMock()
     mock_display = MagicMock()
@@ -674,13 +652,24 @@ def test_UT_MAIN_09_playback_pause_hold_and_user_exit(
 
     with (
         patch.object(app_main, "parse_arguments", return_value=mock_args),
-        patch.object(app_main, "ConfigManager",
-                     return_value=mock_config_manager),
+        patch.object(
+            app_main, "ConfigManager", return_value=mock_config_manager
+        ),
         patch.object(app_main, "StereoFrameLoader", return_value=mock_loader),
-        patch.object(app_main, "StereoFramePreprocessor",
-                     return_value=mock_preproc),
-        patch.object(app_main, "StereoDepthEstimator"),
-        patch.object(app_main, "InLaneRelevanceFilter"),
+        patch.object(
+            app_main,
+            "StereoFramePreprocessor",
+            return_value=mock_preproc,
+            TARGET_SIZE=(640, 192),
+        ),
+        patch.object(app_main, "YOLOVehicleDetector", return_value=mock_det),
+        patch.object(app_main, "ByteVehicleTracker", return_value=mock_trk),
+        patch.object(
+            app_main, "StereoDepthEstimator", return_value=mock_depth
+        ),
+        patch.object(
+            app_main, "InLaneRelevanceFilter", return_value=mock_filter
+        ),
         patch.object(app_main, "KinematicsCalculator"),
         patch.object(app_main, "TtcDistanceWarningPolicy"),
         patch.object(app_main, "RuleBaseWarningEngine"),
@@ -690,6 +679,7 @@ def test_UT_MAIN_09_playback_pause_hold_and_user_exit(
         app_main.main()
 
     assert mock_loader.get_next_frame.call_count == 1
+    assert mock_det.detect.call_count == 1
     assert mock_display.render.call_count == 2
     assert mock_display.show.call_count == 2
     mock_logger.close.assert_called_once()
